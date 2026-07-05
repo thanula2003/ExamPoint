@@ -7,5 +7,15 @@ router.use(verifyToken, requireRole("teacher"));
 
 router.get("/classes", ctrl.getMyClasses);
 router.post("/classes", ctrl.createClass);
+router.get("/classes/:classId", ctrl.getClassById);
+
+router.get("/classes/:classId/exams", ctrl.getExamsForClass);
+router.post("/classes/:classId/exams", ctrl.createExam);
+router.patch("/exams/:examId", ctrl.updateExam);
+router.delete("/exams/:examId", ctrl.deleteExam);
+
+router.get("/exams/:examId/papers", ctrl.getPapers);
+router.put("/exams/:examId/papers", ctrl.savePapers);
+router.get("/exams/:examId/results", ctrl.getExamResults);
 
 module.exports = router;

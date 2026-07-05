@@ -24,9 +24,8 @@ import logoIcon from "../assets/branding/exampoint-logo-icon.png";
  *  - Create a class (subject, grade, optional class name & fee)
  *  - See all classes created, in a "My Classes" section
  *
- * Not yet built (next files): opening a class to schedule exams, add MCQ
- * papers, edit/delete exams, view results. Clicking a class right now shows
- * a "coming soon" note instead of a dead link.
+ * Clicking a class navigates to ClassPage.jsx, where exams and MCQ papers
+ * are created/edited/deleted.
  *
  * Backend endpoints used (see server/src/routes/teacherRoutes.js):
  *   GET  /api/teacher/classes  -> [{ class_id, subject, grade, class_name, fee, created_at }]
@@ -97,10 +96,7 @@ export default function TeacherDashboard() {
   };
 
   const openClass = (row) => {
-    setBanner({
-      type: "info",
-      text: `Exam scheduling for "${row.class_name || row.subject}" is coming in the next step.`,
-    });
+    navigate(`/teacher/classes/${row.class_id}`);
   };
 
   const activeTabMeta = TABS.find((t) => t.key === tab);

@@ -1,5 +1,48 @@
 const pool = require("../config/db");
 
+const VALID_OPTIONS = ["A", "B", "C", "D"];
+
+/** Confirms this class belongs to the logged-in teacher. Returns the class row or null. */
+async function findOwnedClass(classId, teacherId) {
+  const [rows] = await pool.query("SELECT * FROM classes WHERE class_id = ? AND teacher_id = ?", [
+    classId,
+    teacherId,
+  ]);
+  return rows[0] || null;
+}
+
+/** Confirms this exam belongs (via its class) to the logged-in teacher. Returns the exam row or null. */
+async function findOwnedExam(examId, teacherId) {
+  const [rows] = await pool.query(
+    `SELECT e.* FROM exams e
+     JOIN classes c ON c.class_id = e.class_id
+     WHERE e.exam_id = ? AND c.teacher_id = ?`,
+    [examId, teacherId]
+  );
+  return rows[0] || null;
+}
+
+/**
+ * The exams table has a `status` column, but it's not something anyone
+ * updates on a timer — so instead of trusting the stored value, we compute
+ * the real status from the current time vs exam_date/start_time/end_time on
+ * every read. This is what keeps "scheduled" from getting stuck forever
+ * once an exam's time has actually passed.
+ */
+function computeExamStatus(exam_date, start_time, end_time) {
+  const now = new Date();
+  const start = new Date(`${exam_date}T${start_time}`);
+  const end = new Date(`${exam_date}T${end_time}`);
+
+  if (now < start) return "scheduled";
+  if (now >= start && now <= end) return "ongoing";
+  return "completed";
+}
+
+function withComputedStatus(exam) {
+  return { ...exam, status: computeExamStatus(exam.exam_date, exam.start_time, exam.end_time) };
+}
+
 exports.getMyClasses = async (req, res) => {
   try {
     const [rows] = await pool.query(
@@ -36,5 +79,215 @@ exports.createClass = async (req, res) => {
   } catch (err) {
     console.error("createClass error:", err);
     res.status(500).json({ message: "Couldn't create the class." });
+  }
+};
+
+exports.getClassById = async (req, res) => {
+  try {
+    const cls = await findOwnedClass(req.params.classId, req.user.id);
+    if (!cls) return res.status(404).json({ message: "Class not found." });
+    res.json(cls);
+  } catch (err) {
+    console.error("getClassById error:", err);
+    res.status(500).json({ message: "Couldn't load this class." });
+  }
+};
+
+/* ---------------------------- Exams ---------------------------- */
+
+exports.getExamsForClass = async (req, res) => {
+  try {
+    const cls = await findOwnedClass(req.params.classId, req.user.id);
+    if (!cls) return res.status(404).json({ message: "Class not found." });
+
+    const [exams] = await pool.query(
+      `SELECT e.*, (SELECT COUNT(*) FROM papers p WHERE p.exam_id = e.exam_id) AS question_count
+       FROM exams e WHERE e.class_id = ? ORDER BY e.exam_date DESC, e.start_time DESC`,
+      [req.params.classId]
+    );
+    res.json(exams.map(withComputedStatus));
+  } catch (err) {
+    console.error("getExamsForClass error:", err);
+    res.status(500).json({ message: "Couldn't load exams for this class." });
+  }
+};
+
+exports.createExam = async (req, res) => {
+  const { title, exam_date, start_time, end_time } = req.body;
+
+  if (!title?.trim() || !exam_date || !start_time || !end_time) {
+    return res.status(400).json({ message: "Title, date, start time and end time are all required." });
+  }
+  if (start_time >= end_time) {
+    return res.status(400).json({ message: "End time must be after start time." });
+  }
+
+  try {
+    const cls = await findOwnedClass(req.params.classId, req.user.id);
+    if (!cls) return res.status(404).json({ message: "Class not found." });
+
+    const [result] = await pool.query(
+      "INSERT INTO exams (class_id, title, exam_date, start_time, end_time) VALUES (?, ?, ?, ?, ?)",
+      [req.params.classId, title.trim(), exam_date, start_time, end_time]
+    );
+
+    const [rows] = await pool.query("SELECT *, 0 AS question_count FROM exams WHERE exam_id = ?", [
+      result.insertId,
+    ]);
+    res.status(201).json(withComputedStatus(rows[0]));
+  } catch (err) {
+    console.error("createExam error:", err);
+    res.status(500).json({ message: "Couldn't create the exam." });
+  }
+};
+
+exports.updateExam = async (req, res) => {
+  const { title, exam_date, start_time, end_time } = req.body;
+
+  if (!title?.trim() || !exam_date || !start_time || !end_time) {
+    return res.status(400).json({ message: "Title, date, start time and end time are all required." });
+  }
+  if (start_time >= end_time) {
+    return res.status(400).json({ message: "End time must be after start time." });
+  }
+
+  try {
+    const exam = await findOwnedExam(req.params.examId, req.user.id);
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+
+    await pool.query(
+      "UPDATE exams SET title = ?, exam_date = ?, start_time = ?, end_time = ? WHERE exam_id = ?",
+      [title.trim(), exam_date, start_time, end_time, req.params.examId]
+    );
+
+    const [rows] = await pool.query(
+      "SELECT *, (SELECT COUNT(*) FROM papers p WHERE p.exam_id = e.exam_id) AS question_count FROM exams e WHERE exam_id = ?",
+      [req.params.examId]
+    );
+    res.json(withComputedStatus(rows[0]));
+  } catch (err) {
+    console.error("updateExam error:", err);
+    res.status(500).json({ message: "Couldn't update the exam." });
+  }
+};
+
+exports.deleteExam = async (req, res) => {
+  try {
+    const exam = await findOwnedExam(req.params.examId, req.user.id);
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+
+    await pool.query("DELETE FROM exams WHERE exam_id = ?", [req.params.examId]);
+    res.json({ message: "Exam deleted." });
+  } catch (err) {
+    console.error("deleteExam error:", err);
+    res.status(500).json({ message: "Couldn't delete the exam." });
+  }
+};
+
+/**
+ * Results are only meaningful once an exam is completed, but we don't hard
+ * block viewing earlier — an empty/in-progress list is still valid info.
+ * Data comes from `submissions` (created by the student exam-taking flow,
+ * which is a separate module) joined to `students` for name/email.
+ */
+exports.getExamResults = async (req, res) => {
+  try {
+    const exam = await findOwnedExam(req.params.examId, req.user.id);
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+
+    const [rows] = await pool.query(
+      `SELECT
+         s.submission_id, s.score, s.total_questions, s.status AS submission_status, s.submitted_at,
+         st.student_id, st.name, st.email, st.registration_number
+       FROM submissions s
+       JOIN students st ON st.student_id = s.student_id
+       WHERE s.exam_id = ?
+       ORDER BY s.score DESC, st.name ASC`,
+      [req.params.examId]
+    );
+
+    res.json({ exam: withComputedStatus(exam), results: rows });
+  } catch (err) {
+    console.error("getExamResults error:", err);
+    res.status(500).json({ message: "Couldn't load results for this exam." });
+  }
+};
+
+/* ---------------------------- Papers (MCQs) ---------------------------- */
+
+exports.getPapers = async (req, res) => {
+  try {
+    const exam = await findOwnedExam(req.params.examId, req.user.id);
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+
+    const [rows] = await pool.query(
+      "SELECT * FROM papers WHERE exam_id = ? ORDER BY question_order ASC, question_id ASC",
+      [req.params.examId]
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error("getPapers error:", err);
+    res.status(500).json({ message: "Couldn't load the paper." });
+  }
+};
+
+/**
+ * Replaces the entire paper for an exam with the given question list.
+ * Body: { questions: [{ question_text, option_a, option_b, option_c, option_d, correct_option }] }
+ */
+exports.savePapers = async (req, res) => {
+  const { questions } = req.body;
+
+  if (!Array.isArray(questions) || questions.length === 0) {
+    return res.status(400).json({ message: "Add at least one question." });
+  }
+
+  for (const [i, q] of questions.entries()) {
+    const n = i + 1;
+    if (!q.question_text?.trim()) return res.status(400).json({ message: `Question ${n} needs text.` });
+    if (!q.option_a?.trim() || !q.option_b?.trim() || !q.option_c?.trim() || !q.option_d?.trim()) {
+      return res.status(400).json({ message: `Question ${n} needs all four options filled in.` });
+    }
+    if (!VALID_OPTIONS.includes(q.correct_option)) {
+      return res.status(400).json({ message: `Question ${n} needs a correct option selected.` });
+    }
+  }
+
+  let connection;
+  try {
+    const exam = await findOwnedExam(req.params.examId, req.user.id);
+    if (!exam) return res.status(404).json({ message: "Exam not found." });
+
+    connection = await pool.getConnection();
+    await connection.beginTransaction();
+
+    await connection.query("DELETE FROM papers WHERE exam_id = ?", [req.params.examId]);
+
+    for (const [i, q] of questions.entries()) {
+      await connection.query(
+        `INSERT INTO papers
+          (exam_id, question_text, option_a, option_b, option_c, option_d, correct_option, question_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          req.params.examId,
+          q.question_text.trim(),
+          q.option_a.trim(),
+          q.option_b.trim(),
+          q.option_c.trim(),
+          q.option_d.trim(),
+          q.correct_option,
+          i,
+        ]
+      );
+    }
+
+    await connection.commit();
+    res.json({ message: "Paper saved.", count: questions.length });
+  } catch (err) {
+    if (connection) await connection.rollback();
+    console.error("savePapers error:", err);
+    res.status(500).json({ message: "Couldn't save the paper." });
+  } finally {
+    if (connection) connection.release();
   }
 };

@@ -8,6 +8,7 @@ const pool = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 10,
   queueLimit: 0,
+  dateStrings: true, // return DATE/DATETIME/TIME as "YYYY-MM-DD"/"HH:MM:SS" strings, not JS Date objects
 });
 
 module.exports = pool;

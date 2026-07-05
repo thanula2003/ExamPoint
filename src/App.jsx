@@ -6,6 +6,11 @@ import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import AdminDashboard from "./pages/AdminDashboard";
 import TeacherDashboard from "./pages/TeacherDashboard";
+import RegisterTeacherPage from "./pages/RegisterTeacherPage";
+import RegisterStudentPage from "./pages/RegisterStudentPage";
+import ClassPage from "./pages/ClassPage";
+import PaperBuilder from "./pages/PaperBuilder";
+import ResultsPage from "./pages/ResultsPage";
 
 // Placeholder pages — we'll build these next, one at a time.
 function ComingSoon({ label }) {
@@ -26,8 +31,8 @@ export default function App() {
 
           {/* Auth */}
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/register/teacher" element={<ComingSoon label="Teacher Registration" />} />
-          <Route path="/register/student" element={<ComingSoon label="Student Registration" />} />
+          <Route path="/register/teacher" element={<RegisterTeacherPage />} />
+          <Route path="/register/student" element={<RegisterStudentPage />} />
 
           {/* Admin module */}
           <Route
@@ -41,10 +46,34 @@ export default function App() {
 
           {/* Teacher module */}
           <Route
-            path="/teacher/*"
+            path="/teacher"
             element={
               <ProtectedRoute allow={["teacher"]}>
                 <TeacherDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/classes/:classId"
+            element={
+              <ProtectedRoute allow={["teacher"]}>
+                <ClassPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/classes/:classId/exams/:examId/paper"
+            element={
+              <ProtectedRoute allow={["teacher"]}>
+                <PaperBuilder />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/teacher/classes/:classId/exams/:examId/results"
+            element={
+              <ProtectedRoute allow={["teacher"]}>
+                <ResultsPage />
               </ProtectedRoute>
             }
           />

@@ -9,6 +9,88 @@ const pendingOrRejectedMessage = (status) =>
     ? "Your account is pending admin approval. You'll be able to log in once it's approved."
     : "Your account was rejected. Please contact the admin.";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+exports.teacherRegister = async (req, res) => {
+  const { name, email, phone, password } = req.body;
+
+  if (!name?.trim() || !email?.trim() || !phone?.trim() || !password) {
+    return res.status(400).json({ message: "Name, email, phone and password are all required." });
+  }
+  if (!EMAIL_RE.test(email.trim())) {
+    return res.status(400).json({ message: "Enter a valid email address." });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ message: "Password must be at least 6 characters." });
+  }
+
+  try {
+    const [existing] = await pool.query("SELECT teacher_id FROM teachers WHERE email = ? LIMIT 1", [email.trim()]);
+    if (existing.length > 0) {
+      return res.status(409).json({ message: "An account with this email already exists." });
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    const [result] = await pool.query(
+      "INSERT INTO teachers (name, email, phone, password, status) VALUES (?, ?, ?, ?, 'pending')",
+      [name.trim(), email.trim(), phone.trim(), hash]
+    );
+
+    res.status(201).json({
+      message: "Registration submitted. An admin will review your account before you can log in.",
+      teacher_id: result.insertId,
+    });
+  } catch (err) {
+    console.error("teacherRegister error:", err);
+    res.status(500).json({ message: "Server error. Please try again." });
+  }
+};
+
+exports.studentRegister = async (req, res) => {
+  const { name, email, phone, registration_number, password } = req.body;
+
+  if (!name?.trim() || !email?.trim() || !phone?.trim() || !registration_number?.trim() || !password) {
+    return res.status(400).json({ message: "Name, email, phone, registration number and password are all required." });
+  }
+  if (!EMAIL_RE.test(email.trim())) {
+    return res.status(400).json({ message: "Enter a valid email address." });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ message: "Password must be at least 6 characters." });
+  }
+
+  try {
+    const [existingEmail] = await pool.query("SELECT student_id FROM students WHERE email = ? LIMIT 1", [
+      email.trim(),
+    ]);
+    if (existingEmail.length > 0) {
+      return res.status(409).json({ message: "An account with this email already exists." });
+    }
+
+    const [existingReg] = await pool.query(
+      "SELECT student_id FROM students WHERE registration_number = ? LIMIT 1",
+      [registration_number.trim()]
+    );
+    if (existingReg.length > 0) {
+      return res.status(409).json({ message: "This registration number is already in use." });
+    }
+
+    const hash = await bcrypt.hash(password, 10);
+    const [result] = await pool.query(
+      "INSERT INTO students (name, email, phone, registration_number, password, status) VALUES (?, ?, ?, ?, ?, 'pending')",
+      [name.trim(), email.trim(), phone.trim(), registration_number.trim(), hash]
+    );
+
+    res.status(201).json({
+      message: "Registration submitted. An admin will review your account before you can log in.",
+      student_id: result.insertId,
+    });
+  } catch (err) {
+    console.error("studentRegister error:", err);
+    res.status(500).json({ message: "Server error. Please try again." });
+  }
+};
+
 exports.adminLogin = async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) {
