@@ -11,6 +11,8 @@ import RegisterStudentPage from "./pages/RegisterStudentPage";
 import ClassPage from "./pages/ClassPage";
 import PaperBuilder from "./pages/PaperBuilder";
 import ResultsPage from "./pages/ResultsPage";
+import StudentDashboard from "./pages/StudentDashboard";
+// import PaymentResultPage from "./pages/PaymentResultPage";
 
 // Placeholder pages — we'll build these next, one at a time.
 function ComingSoon({ label }) {
@@ -79,7 +81,14 @@ export default function App() {
           />
 
           {/* Student module */}
-          <Route path="/student/*" element={<ComingSoon label="Student Dashboard" />} />
+          <Route
+            path="/student"
+            element={
+              <ProtectedRoute allow={["student"]}>
+                <StudentDashboard />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Fallback */}
           <Route path="*" element={<ComingSoon label="404 — Page not found" />} />

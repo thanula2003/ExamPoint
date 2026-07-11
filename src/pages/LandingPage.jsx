@@ -331,7 +331,7 @@ export default function LandingPage() {
           </div>
         </div>
 
-        <div className="ep-mock-wrap">
+        {/* <div className="ep-mock-wrap">
           <div className="ep-mock">
             <div className="ep-seal">
               <ShieldCheck size={20} />
@@ -368,8 +368,8 @@ export default function LandingPage() {
                 <b>60 min</b>
               </div>
             </div>
-          </div>
-        </div>
+          </div> */}
+        {/* </div> */}
       </header>
 
       {/* ROLES / MODULES */}
