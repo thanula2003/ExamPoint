@@ -12,6 +12,8 @@ import ClassPage from "./pages/ClassPage";
 import PaperBuilder from "./pages/PaperBuilder";
 import ResultsPage from "./pages/ResultsPage";
 import StudentDashboard from "./pages/StudentDashboard";
+import ExamRoom from "./pages/ExamRoom";
+
 // import PaymentResultPage from "./pages/PaymentResultPage";
 
 // Placeholder pages — we'll build these next, one at a time.
@@ -86,6 +88,14 @@ export default function App() {
             element={
               <ProtectedRoute allow={["student"]}>
                 <StudentDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/exams/:examId"
+            element={
+              <ProtectedRoute allow={["student"]}>
+                <ExamRoom />
               </ProtectedRoute>
             }
           />

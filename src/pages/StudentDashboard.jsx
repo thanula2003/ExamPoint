@@ -1,3 +1,4 @@
+//studentDashboard.jsx
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -287,9 +288,9 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button className="ep-cta ghost sm" onClick={loadAll} disabled={loading}>
+            {/* <button className="ep-cta ghost sm" onClick={loadAll} disabled={loading}>
               <RefreshCw size={14} className={loading ? "ep-spin-icon" : ""} /> Refresh
-            </button>
+            </button> */}
             <button className="ep-theme-btn" onClick={toggleTheme} aria-label="Toggle dark mode">
               {isDark ? <Sun size={16} /> : <Moon size={16} />}
             </button>
@@ -461,6 +462,115 @@ function PaymentModal({ data, onClose, onDone }) {
             {busy ? <Loader2 size={14} className="ep-spin-icon" /> : "Pay with PayHere"}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Paste this into studentDashboard.jsx, alongside PaymentModal.
+ * Also add the CSS block below into the <style> tag in StudentDashboard.
+ */
+
+function useNow(tickMs = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), tickMs);
+    return () => clearInterval(id);
+  }, [tickMs]);
+  return now;
+}
+
+function formatCountdown(ms) {
+  if (ms <= 0) return "0s";
+  const totalSec = Math.floor(ms / 1000);
+  const d = Math.floor(totalSec / 86400);
+  const h = Math.floor((totalSec % 86400) / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m ${s}s`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+function ExamsList({ exams, onEnter }) {
+  const now = useNow(1000);
+
+  if (exams.length === 0) {
+    return (
+      <div className="empty-state">
+        <ClipboardList size={26} />
+        <div>No exams scheduled yet for your enrolled classes.</div>
+      </div>
+    );
+  }
+
+  const sorted = [...exams].sort((a, b) => {
+    const order = { ongoing: 0, scheduled: 1, completed: 2 };
+    if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
+    return new Date(`${a.exam_date}T${a.start_time}`) - new Date(`${b.exam_date}T${b.start_time}`);
+  });
+
+  return (
+    <div className="class-grid">
+      {sorted.map((exam) => (
+        <ExamCard key={exam.exam_id} exam={exam} now={now} onEnter={onEnter} />
+      ))}
+    </div>
+  );
+}
+
+function ExamCard({ exam, now, onEnter }) {
+  const start = new Date(`${exam.exam_date}T${exam.start_time}`).getTime();
+  const end = new Date(`${exam.exam_date}T${exam.end_time}`).getTime();
+  const hasSubmission = !!exam.submission_id;
+
+  let badge, timerLine, action;
+
+  if (exam.status === "scheduled") {
+    badge = <span className="ep-badge pending"><Timer size={11} /> Upcoming</span>;
+    timerLine = `Starts in ${formatCountdown(start - now)}`;
+    action = (
+      <button className="ep-cta sm ghost" disabled>
+        <Timer size={13} /> Not started
+      </button>
+    );
+  } else if (exam.status === "ongoing") {
+    badge = <span className="ep-badge enrolled"><PlayCircle size={11} /> Ongoing</span>;
+    timerLine = hasSubmission ? "Already submitted" : `Ends in ${formatCountdown(end - now)}`;
+    action = hasSubmission ? (
+      <button className="ep-cta sm ghost" disabled>Submitted</button>
+    ) : (
+      <button className="ep-cta sm" onClick={() => onEnter(exam.exam_id)}>
+        <PlayCircle size={13} /> Enter exam
+      </button>
+    );
+  } else {
+    // completed
+    badge = <span className="ep-badge" style={{ background: "var(--surface-2)", color: "var(--ink-faint)" }}>Completed</span>;
+    if (hasSubmission) {
+      timerLine = `Score: ${exam.score} / ${exam.total_questions}`;
+    } else {
+      timerLine = "You didn't take this exam";
+    }
+    action = null;
+  }
+
+  return (
+    <div className="class-card">
+      <div className="class-card-top">
+        <div className="class-subject-chip"><ClipboardList size={16} /></div>
+        {badge}
+      </div>
+      <div>
+        <div className="class-name">{exam.title}</div>
+        <div className="class-grade">{exam.subject} · {exam.grade}{exam.class_name ? ` · ${exam.class_name}` : ""}</div>
+        <div className="class-teacher">{exam.exam_date} · {exam.start_time.slice(0, 5)}–{exam.end_time.slice(0, 5)}</div>
+      </div>
+      <div className="class-footer">
+        <span style={{ fontSize: 12.3, color: "var(--ink-soft)" }}>{timerLine}</span>
+        {action}
       </div>
     </div>
   );

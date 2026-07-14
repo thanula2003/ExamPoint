@@ -23,13 +23,15 @@ import logoIcon from "../assets/branding/exampoint-logo-icon.png";
  * Teacher module — fulfils (this file):
  *  - Create a class (subject, grade, optional class name & fee)
  *  - See all classes created, in a "My Classes" section
+ *  - Show enrolled student counts, overall and per class
  *
  * Clicking a class navigates to ClassPage.jsx, where exams and MCQ papers
  * are created/edited/deleted.
  *
  * Backend endpoints used (see server/src/routes/teacherRoutes.js):
- *   GET  /api/teacher/classes  -> [{ class_id, subject, grade, class_name, fee, created_at }]
- *   POST /api/teacher/classes  { subject, grade, class_name?, fee? } -> created class
+ *   GET  /api/teacher/classes          -> [{ class_id, subject, grade, class_name, fee, created_at, enrolled_count }]
+ *   POST /api/teacher/classes          { subject, grade, class_name?, fee? } -> created class
+ *   GET  /api/teacher/students/summary -> { total_students }
  */
 
 const TABS = [
@@ -52,6 +54,7 @@ export default function TeacherDashboard() {
 
   const [tab, setTab] = useState("overview");
   const [classes, setClasses] = useState([]);
+  const [totalStudents, setTotalStudents] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [banner, setBanner] = useState(null);
@@ -65,8 +68,12 @@ export default function TeacherDashboard() {
     setLoading(true);
     setLoadError("");
     try {
-      const { data } = await api.get("/teacher/classes");
-      setClasses(data ?? []);
+      const [classesRes, summaryRes] = await Promise.all([
+        api.get("/teacher/classes"),
+        api.get("/teacher/students/summary"),
+      ]);
+      setClasses(classesRes.data ?? []);
+      setTotalStudents(summaryRes.data?.total_students ?? 0);
     } catch (err) {
       setLoadError(err.response?.data?.message || "Couldn't reach the backend. Is the API server running?");
     } finally {
@@ -83,7 +90,7 @@ export default function TeacherDashboard() {
   }, [banner]);
 
   const handleCreated = (newClass) => {
-    setClasses((list) => [newClass, ...list]);
+    setClasses((list) => [{ ...newClass, enrolled_count: 0 }, ...list]);
     setShowCreate(false);
     setBanner({ type: "success", text: `"${newClass.class_name || newClass.subject}" was created.` });
   };
@@ -288,8 +295,8 @@ export default function TeacherDashboard() {
         }
         .class-name { font-size: 15px; font-weight: 600; color: var(--ink); margin-bottom: 2px; }
         .class-grade { font-size: 12.3px; color: var(--ink-soft); }
-        .class-footer { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; border-top: 1px solid var(--border); }
-        .class-fee { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); }
+        .class-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
+        .class-fee { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); display: flex; align-items: center; }
         .class-arrow { color: var(--ink-faint); }
         .class-card:hover .class-arrow { color: var(--navy); }
 
@@ -395,7 +402,12 @@ export default function TeacherDashboard() {
           {loading ? (
             <div className="empty-state"><div className="ep-spinner" />Loading your classes…</div>
           ) : tab === "overview" ? (
-            <Overview classCount={classes.length} onCreate={() => setShowCreate(true)} />
+            <Overview
+              classCount={classes.length}
+              totalStudents={totalStudents}
+              classes={classes}
+              onCreate={() => setShowCreate(true)}
+            />
           ) : (
             <ClassesGrid classes={classes} onOpen={openClass} onCreate={() => setShowCreate(true)} />
           )}
@@ -418,7 +430,7 @@ export default function TeacherDashboard() {
 
 /* ---------------- Sub-components ---------------- */
 
-function Overview({ classCount, onCreate }) {
+function Overview({ classCount, totalStudents, classes, onCreate }) {
   return (
     <>
       <div className="stat-grid">
@@ -434,19 +446,53 @@ function Overview({ classCount, onCreate }) {
         </div>
         <div className="stat-card" style={{ "--tone-bg": "var(--green-soft)", "--tone-color": "var(--green)" }}>
           <div className="stat-icon"><Users size={16} /></div>
-          <div className="stat-num">0</div>
+          <div className="stat-num">{totalStudents}</div>
           <div className="stat-label">Students enrolled</div>
         </div>
       </div>
-      <div className="empty-state">
-        <GraduationCap size={26} />
-        <div style={{ marginBottom: 14 }}>
-          Create your first class to get started — exam scheduling and grading come once you have one.
+
+      {classes.length > 0 && (
+        <div style={{ marginBottom: 26 }}>
+          <div className="section-title">
+            Enrollment by class
+          </div>
+          <div className="class-grid">
+            {classes.map((c) => (
+              <div className="class-card" key={c.class_id} style={{ cursor: "default" }}>
+                <div className="class-card-top">
+                  <div className="class-subject-chip"><BookOpen size={16} /></div>
+                </div>
+                <div>
+                  <div className="class-name">{c.class_name || c.subject}</div>
+                  <div className="class-grade">{c.subject} · {c.grade}</div>
+                </div>
+                <div className="class-footer">
+                  <span className="class-fee">
+                    <Coins size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                    {formatLKR(c.fee)}
+                  </span>
+                  <span className="class-fee" style={{ color: "var(--green)" }}>
+                    <Users size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                    {c.enrolled_count ?? 0} enrolled
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
-        <button className="ep-cta sm" onClick={onCreate} style={{ margin: "0 auto" }}>
-          <Plus size={14} /> Create class
-        </button>
-      </div>
+      )}
+
+      {classes.length === 0 && (
+        <div className="empty-state">
+          <GraduationCap size={26} />
+          <div style={{ marginBottom: 14 }}>
+            Create your first class to get started — exam scheduling and grading come once you have one.
+          </div>
+          <button className="ep-cta sm" onClick={onCreate} style={{ margin: "0 auto" }}>
+            <Plus size={14} /> Create class
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -482,6 +528,10 @@ function ClassesGrid({ classes, onOpen, onCreate }) {
                 <span className="class-fee">
                   <Coins size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
                   {formatLKR(c.fee)}
+                </span>
+                <span className="class-fee" style={{ color: "var(--green)" }}>
+                  <Users size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                  {c.enrolled_count ?? 0}
                 </span>
               </div>
             </button>

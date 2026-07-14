@@ -1,3 +1,4 @@
+//teacherRoutes.js
 const router = require("express").Router();
 const { verifyToken, requireRole } = require("../middleware/auth");
 const ctrl = require("../controllers/teacherController");
@@ -8,6 +9,8 @@ router.use(verifyToken, requireRole("teacher"));
 router.get("/classes", ctrl.getMyClasses);
 router.post("/classes", ctrl.createClass);
 router.get("/classes/:classId", ctrl.getClassById);
+
+router.get("/students/summary", ctrl.getEnrollmentSummary);
 
 router.get("/classes/:classId/exams", ctrl.getExamsForClass);
 router.post("/classes/:classId/exams", ctrl.createExam);

@@ -1,3 +1,4 @@
+//studentController.js
 const pool = require("../config/db");
 const { generateCheckoutHash, formatAmount } = require("../utils/payhere");
 

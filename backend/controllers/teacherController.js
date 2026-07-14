@@ -1,3 +1,4 @@
+//teacherController.js
 const pool = require("../config/db");
 
 const VALID_OPTIONS = ["A", "B", "C", "D"];
@@ -46,7 +47,14 @@ function withComputedStatus(exam) {
 exports.getMyClasses = async (req, res) => {
   try {
     const [rows] = await pool.query(
-      "SELECT class_id, teacher_id, subject, grade, class_name, fee, created_at FROM classes WHERE teacher_id = ? ORDER BY created_at DESC",
+      `SELECT
+         c.class_id, c.teacher_id, c.subject, c.grade, c.class_name, c.fee, c.created_at,
+         COUNT(CASE WHEN en.payment_status = 'paid' THEN 1 END) AS enrolled_count
+       FROM classes c
+       LEFT JOIN enrollments en ON en.class_id = c.class_id
+       WHERE c.teacher_id = ?
+       GROUP BY c.class_id
+       ORDER BY c.created_at DESC`,
       [req.user.id]
     );
     res.json(rows);
@@ -56,6 +64,22 @@ exports.getMyClasses = async (req, res) => {
   }
 };
 
+// New: overall distinct enrolled-student count across all of this teacher's classes
+exports.getEnrollmentSummary = async (req, res) => {
+  try {
+    const [[{ total_students }]] = await pool.query(
+      `SELECT COUNT(DISTINCT en.student_id) AS total_students
+       FROM enrollments en
+       JOIN classes c ON c.class_id = en.class_id
+       WHERE c.teacher_id = ? AND en.payment_status = 'paid'`,
+      [req.user.id]
+    );
+    res.json({ total_students });
+  } catch (err) {
+    console.error("getEnrollmentSummary error:", err);
+    res.status(500).json({ message: "Couldn't load enrollment summary." });
+  }
+};
 exports.createClass = async (req, res) => {
   const { subject, grade, class_name, fee } = req.body;
 
