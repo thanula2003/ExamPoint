@@ -15,6 +15,9 @@ import {
   X,
   AlertTriangle,
   Loader2,
+  ClipboardList,
+  Timer,
+  PlayCircle,
 } from "lucide-react";
 import api from "../api/axios";
 import { loadPayHereScript } from "../utils/payhere";
@@ -27,6 +30,10 @@ import logoIcon from "../assets/branding/exampoint-logo-icon.png";
  *  - Enroll — free classes activate immediately; paid classes create a
  *    pending enrollment that needs payment before it counts
  *  - "My Classes" — only classes with a PAID enrollment show up here
+ *  - "Exams" — every exam across all paid-enrolled classes, with a live
+ *    countdown to start, auto-unlocking "Enter exam" once ongoing, and
+ *    scores once completed. Polled every 30s since exam status is computed
+ *    server-side from the clock (scheduled/ongoing/completed), not stored.
  *
  * PAYMENT: real PayHere sandbox checkout is wired in. Payment is confirmed
  * client-side — the moment PayHere's popup reports success
@@ -39,6 +46,7 @@ import logoIcon from "../assets/branding/exampoint-logo-icon.png";
  * Backend endpoints used:
  *   GET  /api/student/classes                             -> all classes + is_enrolled flag
  *   GET  /api/student/my-classes                           -> paid enrollments only
+ *   GET  /api/student/exams                                -> exams across paid-enrolled classes (+ own submission)
  *   POST /api/student/enroll { class_id }                  -> enroll (free = instant, paid = pending)
  *   POST /api/student/enroll/:enrollmentId/checkout        -> signed PayHere payload
  *   POST /api/student/enroll/:enrollmentId/confirm-payment -> marks paid, called from onCompleted
@@ -47,6 +55,7 @@ import logoIcon from "../assets/branding/exampoint-logo-icon.png";
 const TABS = [
   { key: "browse", label: "Browse Classes", icon: Compass },
   { key: "mine", label: "My Classes", icon: BookOpen },
+  { key: "exams", label: "Exams", icon: ClipboardList },
 ];
 
 function formatLKR(value) {
@@ -61,6 +70,7 @@ export default function StudentDashboard() {
   const [tab, setTab] = useState("browse");
   const [allClasses, setAllClasses] = useState([]);
   const [myClasses, setMyClasses] = useState([]);
+  const [exams, setExams] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [banner, setBanner] = useState(null);
@@ -75,12 +85,14 @@ export default function StudentDashboard() {
     setLoading(true);
     setLoadError("");
     try {
-      const [allRes, mineRes] = await Promise.all([
+      const [allRes, mineRes, examsRes] = await Promise.all([
         api.get("/student/classes"),
         api.get("/student/my-classes"),
+        api.get("/student/exams"),
       ]);
       setAllClasses(allRes.data ?? []);
       setMyClasses(mineRes.data ?? []);
+      setExams(examsRes.data ?? []);
     } catch (err) {
       setLoadError(err.response?.data?.message || "Couldn't reach the backend. Is the API server running?");
     } finally {
@@ -89,6 +101,19 @@ export default function StudentDashboard() {
   }, []);
 
   useEffect(() => { loadAll(); }, [loadAll]);
+
+  // Live refresh: exam status (scheduled/ongoing/completed) is computed
+  // server-side from the clock, not stored — poll periodically so a
+  // "starts in 2m" card flips to "Enter exam" without a manual refresh.
+  useEffect(() => {
+    const id = setInterval(() => {
+      api
+        .get("/student/exams")
+        .then(({ data }) => setExams(data ?? []))
+        .catch(() => {});
+    }, 30000);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     if (!banner) return;
@@ -126,7 +151,12 @@ export default function StudentDashboard() {
     navigate("/login");
   };
 
+  const handleEnterExam = (examId) => {
+    navigate(`/student/exams/${examId}`);
+  };
+
   const activeTabMeta = TABS.find((t) => t.key === tab);
+  const ongoingCount = exams.filter((e) => e.status === "ongoing").length;
 
   return (
     <div className={`ep-root ${isDark ? "dark" : "light"} student-root`}>
@@ -263,6 +293,11 @@ export default function StudentDashboard() {
               <Icon size={16} />
               {label}
               {key === "mine" && myClasses.length > 0 && <span className="s-nav-badge">{myClasses.length}</span>}
+              {key === "exams" && ongoingCount > 0 && (
+                <span className="s-nav-badge" style={{ background: "var(--rose)", color: "#fff" }}>
+                  {ongoingCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -284,13 +319,17 @@ export default function StudentDashboard() {
             <div className="s-breadcrumb"><LayoutGrid size={12} /> Student <ChevronRight size={12} /> {activeTabMeta?.label}</div>
             <div className="s-title">{activeTabMeta?.label}</div>
             <div className="s-subtitle">
-              {tab === "browse" ? `${allClasses.length} classes available` : `${myClasses.length} class${myClasses.length === 1 ? "" : "es"} enrolled`}
+              {tab === "browse"
+                ? `${allClasses.length} classes available`
+                : tab === "mine"
+                ? `${myClasses.length} class${myClasses.length === 1 ? "" : "es"} enrolled`
+                : `${exams.length} exam${exams.length === 1 ? "" : "s"} · ${ongoingCount} ongoing now`}
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* <button className="ep-cta ghost sm" onClick={loadAll} disabled={loading}>
+            <button className="ep-cta ghost sm" onClick={loadAll} disabled={loading}>
               <RefreshCw size={14} className={loading ? "ep-spin-icon" : ""} /> Refresh
-            </button> */}
+            </button>
             <button className="ep-theme-btn" onClick={toggleTheme} aria-label="Toggle dark mode">
               {isDark ? <Sun size={16} /> : <Moon size={16} />}
             </button>
@@ -306,7 +345,7 @@ export default function StudentDashboard() {
           )}
 
           {loading ? (
-            <div className="empty-state"><div className="ep-spinner" />Loading classes…</div>
+            <div className="empty-state"><div className="ep-spinner" />Loading…</div>
           ) : tab === "browse" ? (
             allClasses.length === 0 ? (
               <div className="empty-state">
@@ -342,33 +381,37 @@ export default function StudentDashboard() {
                 ))}
               </div>
             )
-          ) : myClasses.length === 0 ? (
-            <div className="empty-state">
-              <BookOpen size={26} />
-              <div style={{ marginBottom: 14 }}>You haven't enrolled in any classes yet.</div>
-              <button className="ep-cta sm" onClick={() => setTab("browse")} style={{ margin: "0 auto" }}>
-                <Compass size={14} /> Browse classes
-              </button>
-            </div>
+          ) : tab === "mine" ? (
+            myClasses.length === 0 ? (
+              <div className="empty-state">
+                <BookOpen size={26} />
+                <div style={{ marginBottom: 14 }}>You haven't enrolled in any classes yet.</div>
+                <button className="ep-cta sm" onClick={() => setTab("browse")} style={{ margin: "0 auto" }}>
+                  <Compass size={14} /> Browse classes
+                </button>
+              </div>
+            ) : (
+              <div className="class-grid">
+                {myClasses.map((c) => (
+                  <div className="class-card" key={c.enrollment_id}>
+                    <div className="class-card-top">
+                      <div className="class-subject-chip"><BookOpen size={16} /></div>
+                      <span className="ep-badge enrolled"><CheckCircle2 size={11} /> Enrolled</span>
+                    </div>
+                    <div>
+                      <div className="class-name">{c.class_name || c.subject}</div>
+                      <div className="class-grade">{c.subject} · {c.grade}</div>
+                      <div className="class-teacher">by {c.teacher_name}</div>
+                    </div>
+                    <div className="class-footer">
+                      <span className="class-fee"><Coins size={12} style={{ verticalAlign: -1, marginRight: 4 }} />{formatLKR(c.fee)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )
           ) : (
-            <div className="class-grid">
-              {myClasses.map((c) => (
-                <div className="class-card" key={c.enrollment_id}>
-                  <div className="class-card-top">
-                    <div className="class-subject-chip"><BookOpen size={16} /></div>
-                    <span className="ep-badge enrolled"><CheckCircle2 size={11} /> Enrolled</span>
-                  </div>
-                  <div>
-                    <div className="class-name">{c.class_name || c.subject}</div>
-                    <div className="class-grade">{c.subject} · {c.grade}</div>
-                    <div className="class-teacher">by {c.teacher_name}</div>
-                  </div>
-                  <div className="class-footer">
-                    <span className="class-fee"><Coins size={12} style={{ verticalAlign: -1, marginRight: 4 }} />{formatLKR(c.fee)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ExamsList exams={exams} onEnter={handleEnterExam} />
           )}
         </div>
       </main>
@@ -441,14 +484,6 @@ function PaymentModal({ data, onClose, onDone }) {
         <p>{data.cls.class_name || data.cls.subject} — {data.cls.subject} · {data.cls.grade}</p>
         <div className="modal-amount">{formatLKR(data.amount)}</div>
 
-        <div className="dev-warning">
-          <AlertTriangle size={15} />
-          <span>
-            <b>PayHere sandbox:</b> this is a test environment — use PayHere's sandbox test cards, not a real card.
-            No real money moves.
-          </span>
-        </div>
-
         {status === "confirming" && (
           <p style={{ color: "var(--ink-soft)", fontSize: 12.8, display: "flex", alignItems: "center", gap: 6 }}>
             <Loader2 size={13} className="ep-spin-icon" /> Confirming your payment with the server…
@@ -467,10 +502,7 @@ function PaymentModal({ data, onClose, onDone }) {
   );
 }
 
-/**
- * Paste this into studentDashboard.jsx, alongside PaymentModal.
- * Also add the CSS block below into the <style> tag in StudentDashboard.
- */
+/* ---------------- Live exam list (Exams tab) ---------------- */
 
 function useNow(tickMs = 1000) {
   const [now, setNow] = useState(() => Date.now());

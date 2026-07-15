@@ -1,5 +1,6 @@
 //teacherController.js
 const pool = require("../config/db");
+const { computeExamStatus, withComputedStatus } = require("../utils/examStatus"); // add this
 
 const VALID_OPTIONS = ["A", "B", "C", "D"];
 
@@ -30,19 +31,7 @@ async function findOwnedExam(examId, teacherId) {
  * every read. This is what keeps "scheduled" from getting stuck forever
  * once an exam's time has actually passed.
  */
-function computeExamStatus(exam_date, start_time, end_time) {
-  const now = new Date();
-  const start = new Date(`${exam_date}T${start_time}`);
-  const end = new Date(`${exam_date}T${end_time}`);
 
-  if (now < start) return "scheduled";
-  if (now >= start && now <= end) return "ongoing";
-  return "completed";
-}
-
-function withComputedStatus(exam) {
-  return { ...exam, status: computeExamStatus(exam.exam_date, exam.start_time, exam.end_time) };
-}
 
 exports.getMyClasses = async (req, res) => {
   try {

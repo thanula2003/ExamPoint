@@ -379,9 +379,9 @@ export default function TeacherDashboard() {
             <div className="t-subtitle">{classes.length} class{classes.length === 1 ? "" : "es"} created</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button className="ep-cta ghost sm" onClick={loadClasses} disabled={loading}>
+            {/* <button className="ep-cta ghost sm" onClick={loadClasses} disabled={loading}>
               <RefreshCw size={14} className={loading ? "ep-spin-icon" : ""} /> Refresh
-            </button>
+            </button> */}
             <button className="ep-cta sm" onClick={() => setShowCreate(true)}>
               <Plus size={14} /> Create class
             </button>

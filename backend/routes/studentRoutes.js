@@ -1,3 +1,4 @@
+//studentRoutes.js
 const router = require("express").Router();
 const { verifyToken, requireRole } = require("../middleware/auth");
 const ctrl = require("../controllers/studentController");
