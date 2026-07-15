@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ShieldCheck,
@@ -22,23 +22,8 @@ import {
 } from "lucide-react";
 import api from "../api/axios";
 import { useTheme } from "../context/ThemeContext";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import logoIcon from "../assets/branding/exampoint-logo-icon.png";
-
-/**
- * Admin module — fulfils:
- *  - View pending teachers & students, approve or reject them
- *  - Only approved teachers/students can log in (enforced backend-side)
- *  - View / manage all teachers and students
- *  - Remove any user from the system
- *
- * All data below comes from your real backend — nothing here is mocked:
- *   GET    /api/admin/teachers            -> [{ teacher_id, name, email, phone, status, created_at }]
- *   GET    /api/admin/students            -> [{ student_id, name, email, phone, registration_number, status, created_at }]
- *   PATCH  /api/admin/teachers/:id/status { status: "approved" | "rejected" }
- *   PATCH  /api/admin/students/:id/status { status: "approved" | "rejected" }
- *   DELETE /api/admin/teachers/:id
- *   DELETE /api/admin/students/:id
- */
 
 const TABS = [
   { key: "overview", label: "Overview", icon: LayoutGrid },
@@ -69,7 +54,6 @@ export default function AdminDashboard() {
   const [tab, setTab] = useState("overview");
   const [teachers, setTeachers] = useState([]);
   const [students, setStudents] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [banner, setBanner] = useState(null);
@@ -80,8 +64,7 @@ export default function AdminDashboard() {
     try { return JSON.parse(localStorage.getItem("ep_user") || "{}"); } catch { return {}; }
   }, []);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = async () => {
     setLoadError("");
     try {
       const [teachersRes, studentsRes] = await Promise.all([
@@ -92,14 +75,12 @@ export default function AdminDashboard() {
       setStudents(studentsRes.data ?? []);
     } catch (err) {
       setLoadError(err.response?.data?.message || "Couldn't reach the backend. Is the API server running?");
-    } finally {
-      setLoading(false);
     }
-  }, []);
+  };
 
-  useEffect(() => { loadData(); }, [loadData]);
+  const { refresh, refreshing } = useAutoRefresh(loadData, 20000);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (!banner) return;
     const t = setTimeout(() => setBanner(null), 3500);
     return () => clearTimeout(t);
@@ -161,7 +142,6 @@ export default function AdminDashboard() {
   return (
     <div className={`ep-root ${isDark ? "dark" : "light"} admin-root`}>
       <style>{`
-        /* ---- self-contained design tokens ---- */
         .admin-root {
           --ink: #211B33;
           --ink-soft: #6B6480;
@@ -224,7 +204,6 @@ export default function AdminDashboard() {
         .admin-root :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
         .admin-root { display: flex; }
 
-        /* ---- sidebar (colored, office-suite style) ---- */
         .admin-sidebar {
           width: 252px; flex-shrink: 0;
           display: flex; flex-direction: column; padding: 18px 14px;
@@ -275,7 +254,6 @@ export default function AdminDashboard() {
         .admin-logout:hover { background: rgba(255,255,255,0.1); color: #fff; }
         .admin-root.dark .admin-logout:hover { background: var(--rose-soft); }
 
-        /* ---- main ---- */
         .admin-main { flex: 1; min-width: 0; }
         .admin-topbar {
           display: flex; align-items: center; justify-content: space-between; gap: 16px;
@@ -324,7 +302,6 @@ export default function AdminDashboard() {
           padding: 12px 14px; border-radius: 10px; font-size: 13.5px; margin-bottom: 20px;
         }
 
-        /* ---- overview stat cards ---- */
         .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 26px; }
         .stat-card {
           background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
@@ -408,7 +385,6 @@ export default function AdminDashboard() {
         }
       `}</style>
 
-      {/* Sidebar */}
       <aside className="admin-sidebar">
         <div className="admin-brand">
           <div className="admin-brand-chip">
@@ -446,7 +422,6 @@ export default function AdminDashboard() {
         </div>
       </aside>
 
-      {/* Main */}
       <main className="admin-main">
         <div className="admin-topbar">
           <div>
@@ -470,8 +445,8 @@ export default function AdminDashboard() {
                 />
               </div>
             )}
-            <button className="ep-cta ghost sm" onClick={loadData} disabled={loading}>
-              <RefreshCw size={14} className={loading ? "ep-spin-icon" : ""} /> Refresh
+            <button className="ep-cta ghost sm" onClick={refresh} disabled={refreshing}>
+              <RefreshCw size={14} className={refreshing ? "ep-spin-icon" : ""} /> Refresh
             </button>
             <button className="ep-theme-btn" onClick={toggleTheme} aria-label="Toggle dark mode">
               {isDark ? <Sun size={16} /> : <Moon size={16} />}
@@ -484,11 +459,11 @@ export default function AdminDashboard() {
             <div className="load-error">
               <XCircle size={16} style={{ flexShrink: 0 }} />
               <span style={{ flex: 1 }}>{loadError}</span>
-              <button className="ep-cta sm ghost" onClick={loadData}>Retry</button>
+              <button className="ep-cta sm ghost" onClick={refresh}>Retry</button>
             </div>
           )}
 
-          {loading ? (
+          {refreshing && teachers.length === 0 && students.length === 0 ? (
             <div className="empty-state"><div className="ep-spinner" />Loading live data from the server…</div>
           ) : (
             <>
@@ -572,8 +547,6 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
-/* ---------------- Sub-components ---------------- */
 
 const TONE = {
   amber: { bg: "var(--amber-soft)", color: "var(--amber)" },

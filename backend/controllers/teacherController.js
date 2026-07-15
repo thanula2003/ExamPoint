@@ -1,6 +1,6 @@
 //teacherController.js
 const pool = require("../config/db");
-const { computeExamStatus, withComputedStatus } = require("../utils/examStatus"); // add this
+const { computeExamStatus, withComputedStatus } = require("../utils/examStatus");
 
 const VALID_OPTIONS = ["A", "B", "C", "D"];
 
@@ -24,15 +24,6 @@ async function findOwnedExam(examId, teacherId) {
   return rows[0] || null;
 }
 
-/**
- * The exams table has a `status` column, but it's not something anyone
- * updates on a timer — so instead of trusting the stored value, we compute
- * the real status from the current time vs exam_date/start_time/end_time on
- * every read. This is what keeps "scheduled" from getting stuck forever
- * once an exam's time has actually passed.
- */
-
-
 exports.getMyClasses = async (req, res) => {
   try {
     const [rows] = await pool.query(
@@ -53,7 +44,6 @@ exports.getMyClasses = async (req, res) => {
   }
 };
 
-// New: overall distinct enrolled-student count across all of this teacher's classes
 exports.getEnrollmentSummary = async (req, res) => {
   try {
     const [[{ total_students }]] = await pool.query(
@@ -69,6 +59,7 @@ exports.getEnrollmentSummary = async (req, res) => {
     res.status(500).json({ message: "Couldn't load enrollment summary." });
   }
 };
+
 exports.createClass = async (req, res) => {
   const { subject, grade, class_name, fee } = req.body;
 
@@ -197,12 +188,6 @@ exports.deleteExam = async (req, res) => {
   }
 };
 
-/**
- * Results are only meaningful once an exam is completed, but we don't hard
- * block viewing earlier — an empty/in-progress list is still valid info.
- * Data comes from `submissions` (created by the student exam-taking flow,
- * which is a separate module) joined to `students` for name/email.
- */
 exports.getExamResults = async (req, res) => {
   try {
     const exam = await findOwnedExam(req.params.examId, req.user.id);
@@ -244,10 +229,6 @@ exports.getPapers = async (req, res) => {
   }
 };
 
-/**
- * Replaces the entire paper for an exam with the given question list.
- * Body: { questions: [{ question_text, option_a, option_b, option_c, option_d, correct_option }] }
- */
 exports.savePapers = async (req, res) => {
   const { questions } = req.body;
 

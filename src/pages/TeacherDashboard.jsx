@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   GraduationCap,
@@ -17,22 +17,8 @@ import {
 } from "lucide-react";
 import api from "../api/axios";
 import { useTheme } from "../context/ThemeContext";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import logoIcon from "../assets/branding/exampoint-logo-icon.png";
-
-/**
- * Teacher module — fulfils (this file):
- *  - Create a class (subject, grade, optional class name & fee)
- *  - See all classes created, in a "My Classes" section
- *  - Show enrolled student counts, overall and per class
- *
- * Clicking a class navigates to ClassPage.jsx, where exams and MCQ papers
- * are created/edited/deleted.
- *
- * Backend endpoints used (see server/src/routes/teacherRoutes.js):
- *   GET  /api/teacher/classes          -> [{ class_id, subject, grade, class_name, fee, created_at, enrolled_count }]
- *   POST /api/teacher/classes          { subject, grade, class_name?, fee? } -> created class
- *   GET  /api/teacher/students/summary -> { total_students }
- */
 
 const TABS = [
   { key: "overview", label: "Overview", icon: LayoutGrid },
@@ -55,7 +41,6 @@ export default function TeacherDashboard() {
   const [tab, setTab] = useState("overview");
   const [classes, setClasses] = useState([]);
   const [totalStudents, setTotalStudents] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [banner, setBanner] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -64,8 +49,7 @@ export default function TeacherDashboard() {
     try { return JSON.parse(localStorage.getItem("ep_user") || "{}"); } catch { return {}; }
   }, []);
 
-  const loadClasses = useCallback(async () => {
-    setLoading(true);
+  const loadClasses = async () => {
     setLoadError("");
     try {
       const [classesRes, summaryRes] = await Promise.all([
@@ -76,14 +60,12 @@ export default function TeacherDashboard() {
       setTotalStudents(summaryRes.data?.total_students ?? 0);
     } catch (err) {
       setLoadError(err.response?.data?.message || "Couldn't reach the backend. Is the API server running?");
-    } finally {
-      setLoading(false);
     }
-  }, []);
+  };
 
-  useEffect(() => { loadClasses(); }, [loadClasses]);
+  const { refresh, refreshing } = useAutoRefresh(loadClasses, 20000);
 
-  useEffect(() => {
+  React.useEffect(() => {
     if (!banner) return;
     const t = setTimeout(() => setBanner(null), 3500);
     return () => clearTimeout(t);
@@ -111,7 +93,6 @@ export default function TeacherDashboard() {
   return (
     <div className={`ep-root ${isDark ? "dark" : "light"} teacher-root`}>
       <style>{`
-        /* ---- self-contained design tokens (same system as AdminDashboard) ---- */
         .teacher-root {
           --ink: #211B33;
           --ink-soft: #6B6480;
@@ -178,7 +159,6 @@ export default function TeacherDashboard() {
         .teacher-root :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
         .teacher-root { display: flex; }
 
-        /* ---- sidebar ---- */
         .t-sidebar {
           width: 252px; flex-shrink: 0;
           display: flex; flex-direction: column; padding: 18px 14px;
@@ -222,7 +202,6 @@ export default function TeacherDashboard() {
         .t-logout:hover { background: rgba(255,255,255,0.1); color: #fff; }
         .teacher-root.dark .t-logout:hover { background: var(--rose-soft); }
 
-        /* ---- main ---- */
         .t-main { flex: 1; min-width: 0; }
         .t-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 34px 18px; }
         .t-breadcrumb { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-faint); margin-bottom: 4px; }
@@ -300,7 +279,6 @@ export default function TeacherDashboard() {
         .class-arrow { color: var(--ink-faint); }
         .class-card:hover .class-arrow { color: var(--navy); }
 
-        /* ---- create class modal ---- */
         .modal-backdrop {
           position: fixed; inset: 0; background: rgba(20, 16, 31, 0.5); display: flex;
           align-items: center; justify-content: center; z-index: 200; padding: 20px;
@@ -338,7 +316,6 @@ export default function TeacherDashboard() {
         }
       `}</style>
 
-      {/* Sidebar */}
       <aside className="t-sidebar">
         <div className="t-brand">
           <div className="t-brand-chip"><img src={logoIcon} alt="" /></div>
@@ -370,7 +347,6 @@ export default function TeacherDashboard() {
         </div>
       </aside>
 
-      {/* Main */}
       <main className="t-main">
         <div className="t-topbar">
           <div>
@@ -379,8 +355,8 @@ export default function TeacherDashboard() {
             <div className="t-subtitle">{classes.length} class{classes.length === 1 ? "" : "es"} created</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* <button className="ep-cta ghost sm" onClick={loadClasses} disabled={loading}>
-              <RefreshCw size={14} className={loading ? "ep-spin-icon" : ""} /> Refresh
+            {/* <button className="ep-cta ghost sm" onClick={refresh} disabled={refreshing}>
+              <RefreshCw size={14} className={refreshing ? "ep-spin-icon" : ""} /> Refresh
             </button> */}
             <button className="ep-cta sm" onClick={() => setShowCreate(true)}>
               <Plus size={14} /> Create class
@@ -395,11 +371,11 @@ export default function TeacherDashboard() {
           {loadError && (
             <div className="load-error">
               <span style={{ flex: 1 }}>{loadError}</span>
-              <button className="ep-cta sm ghost" onClick={loadClasses}>Retry</button>
+              <button className="ep-cta sm ghost" onClick={refresh}>Retry</button>
             </div>
           )}
 
-          {loading ? (
+          {refreshing && classes.length === 0 ? (
             <div className="empty-state"><div className="ep-spinner" />Loading your classes…</div>
           ) : tab === "overview" ? (
             <Overview
@@ -427,8 +403,6 @@ export default function TeacherDashboard() {
     </div>
   );
 }
-
-/* ---------------- Sub-components ---------------- */
 
 function Overview({ classCount, totalStudents, classes, onCreate }) {
   return (

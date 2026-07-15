@@ -1,5 +1,5 @@
 //studentDashboard.jsx
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   LayoutGrid,
@@ -22,35 +22,8 @@ import {
 import api from "../api/axios";
 import { loadPayHereScript } from "../utils/payhere";
 import { useTheme } from "../context/ThemeContext";
+import { useAutoRefresh } from "../hooks/useAutoRefresh";
 import logoIcon from "../assets/branding/exampoint-logo-icon.png";
-
-/**
- * Student module — fulfils (this file):
- *  - Browse all classes (fetched from the classes table, with teacher name)
- *  - Enroll — free classes activate immediately; paid classes create a
- *    pending enrollment that needs payment before it counts
- *  - "My Classes" — only classes with a PAID enrollment show up here
- *  - "Exams" — every exam across all paid-enrolled classes, with a live
- *    countdown to start, auto-unlocking "Enter exam" once ongoing, and
- *    scores once completed. Polled every 30s since exam status is computed
- *    server-side from the clock (scheduled/ongoing/completed), not stored.
- *
- * PAYMENT: real PayHere sandbox checkout is wired in. Payment is confirmed
- * client-side — the moment PayHere's popup reports success
- * (payhere.onCompleted), this calls confirm-payment directly, which marks
- * the enrollment paid. Simple, and needs no public webhook URL, but it
- * trusts the browser's word — swap for server-verified confirmation
- * (notify_url webhook or PayHere's Payment Retrieval API) before real money
- * is involved.
- *
- * Backend endpoints used:
- *   GET  /api/student/classes                             -> all classes + is_enrolled flag
- *   GET  /api/student/my-classes                           -> paid enrollments only
- *   GET  /api/student/exams                                -> exams across paid-enrolled classes (+ own submission)
- *   POST /api/student/enroll { class_id }                  -> enroll (free = instant, paid = pending)
- *   POST /api/student/enroll/:enrollmentId/checkout        -> signed PayHere payload
- *   POST /api/student/enroll/:enrollmentId/confirm-payment -> marks paid, called from onCompleted
- */
 
 const TABS = [
   { key: "browse", label: "Browse Classes", icon: Compass },
@@ -71,7 +44,6 @@ export default function StudentDashboard() {
   const [allClasses, setAllClasses] = useState([]);
   const [myClasses, setMyClasses] = useState([]);
   const [exams, setExams] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [banner, setBanner] = useState(null);
   const [enrollingId, setEnrollingId] = useState(null);
@@ -81,8 +53,7 @@ export default function StudentDashboard() {
     try { return JSON.parse(localStorage.getItem("ep_user") || "{}"); } catch { return {}; }
   })();
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = async () => {
     setLoadError("");
     try {
       const [allRes, mineRes, examsRes] = await Promise.all([
@@ -95,25 +66,13 @@ export default function StudentDashboard() {
       setExams(examsRes.data ?? []);
     } catch (err) {
       setLoadError(err.response?.data?.message || "Couldn't reach the backend. Is the API server running?");
-    } finally {
-      setLoading(false);
     }
-  }, []);
+  };
 
-  useEffect(() => { loadAll(); }, [loadAll]);
-
-  // Live refresh: exam status (scheduled/ongoing/completed) is computed
-  // server-side from the clock, not stored — poll periodically so a
-  // "starts in 2m" card flips to "Enter exam" without a manual refresh.
-  useEffect(() => {
-    const id = setInterval(() => {
-      api
-        .get("/student/exams")
-        .then(({ data }) => setExams(data ?? []))
-        .catch(() => {});
-    }, 30000);
-    return () => clearInterval(id);
-  }, []);
+  // Single 20s poll covers classes + enrollments + exams together, so exam
+  // status transitions (scheduled -> ongoing -> completed) show up without
+  // a manual refresh, and payment/enrollment state stays in sync too.
+  const { refresh, refreshing } = useAutoRefresh(loadAll, 20000);
 
   useEffect(() => {
     if (!banner) return;
@@ -129,7 +88,7 @@ export default function StudentDashboard() {
         setPaymentModal({ cls, enrollment_id: data.enrollment_id, amount: data.amount });
       } else {
         setBanner({ type: "success", text: `Enrolled in "${cls.class_name || cls.subject}".` });
-        loadAll();
+        refresh();
       }
     } catch (err) {
       setBanner({ type: "error", text: err.response?.data?.message || "Couldn't enroll. Try again." });
@@ -141,7 +100,7 @@ export default function StudentDashboard() {
   const handlePaymentDone = () => {
     setPaymentModal(null);
     setBanner({ type: "success", text: "Payment confirmed — you're enrolled!" });
-    loadAll();
+    refresh();
   };
 
   const handleLogout = () => {
@@ -327,8 +286,8 @@ export default function StudentDashboard() {
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <button className="ep-cta ghost sm" onClick={loadAll} disabled={loading}>
-              <RefreshCw size={14} className={loading ? "ep-spin-icon" : ""} /> Refresh
+            <button className="ep-cta ghost sm" onClick={refresh} disabled={refreshing}>
+              <RefreshCw size={14} className={refreshing ? "ep-spin-icon" : ""} /> Refresh
             </button>
             <button className="ep-theme-btn" onClick={toggleTheme} aria-label="Toggle dark mode">
               {isDark ? <Sun size={16} /> : <Moon size={16} />}
@@ -340,11 +299,11 @@ export default function StudentDashboard() {
           {loadError && (
             <div className="load-error">
               <span style={{ flex: 1 }}>{loadError}</span>
-              <button className="ep-cta sm ghost" onClick={loadAll}>Retry</button>
+              <button className="ep-cta sm ghost" onClick={refresh}>Retry</button>
             </div>
           )}
 
-          {loading ? (
+          {refreshing && allClasses.length === 0 && myClasses.length === 0 && exams.length === 0 ? (
             <div className="empty-state"><div className="ep-spinner" />Loading…</div>
           ) : tab === "browse" ? (
             allClasses.length === 0 ? (
@@ -579,7 +538,6 @@ function ExamCard({ exam, now, onEnter }) {
       </button>
     );
   } else {
-    // completed
     badge = <span className="ep-badge" style={{ background: "var(--surface-2)", color: "var(--ink-faint)" }}>Completed</span>;
     if (hasSubmission) {
       timerLine = `Score: ${exam.score} / ${exam.total_questions}`;
