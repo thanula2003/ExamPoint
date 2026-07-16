@@ -336,7 +336,7 @@ export default function RegisterStudentPage() {
                 <div className="ep-input-wrap">
                   <Hash size={15} className="reg-input-icon" />
                   <input
-                    id="rs-reg" className="ep-input" placeholder="e.g. HND/2024/001"
+                    id="rs-reg" className="ep-input" placeholder="Student number institute has provided"
                     value={regNumber} onChange={(e) => setRegNumber(e.target.value)}
                     style={{ paddingLeft: 38 }}
                   />

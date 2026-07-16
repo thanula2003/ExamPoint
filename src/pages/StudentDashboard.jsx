@@ -1,5 +1,4 @@
-//studentDashboard.jsx
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   LayoutGrid,
@@ -18,6 +17,7 @@ import {
   ClipboardList,
   Timer,
   PlayCircle,
+  Download,
 } from "lucide-react";
 import api from "../api/axios";
 import { loadPayHereScript } from "../utils/payhere";
@@ -36,6 +36,26 @@ function formatLKR(value) {
   return n === 0 ? "Free" : `Rs. ${n.toLocaleString("en-LK")}`;
 }
 
+/**
+ * axios with responseType: "blob" means an error response (e.g. 404 JSON
+ * { message: "..." }) arrives as a Blob, not a parsed object. This reads
+ * that blob back out as text and tries to parse it as JSON so we can show
+ * the real backend message instead of a generic failure.
+ */
+async function extractBlobErrorMessage(err, fallback) {
+  const blob = err?.response?.data;
+  if (blob instanceof Blob) {
+    try {
+      const text = await blob.text();
+      const parsed = JSON.parse(text);
+      if (parsed?.message) return parsed.message;
+    } catch {
+      // not JSON, fall through
+    }
+  }
+  return err?.response?.data?.message || fallback;
+}
+
 export default function StudentDashboard() {
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
@@ -48,6 +68,7 @@ export default function StudentDashboard() {
   const [banner, setBanner] = useState(null);
   const [enrollingId, setEnrollingId] = useState(null);
   const [paymentModal, setPaymentModal] = useState(null); // { class, enrollment_id, amount }
+  const [downloadingExamId, setDownloadingExamId] = useState(null);
 
   const studentUser = (() => {
     try { return JSON.parse(localStorage.getItem("ep_user") || "{}"); } catch { return {}; }
@@ -112,6 +133,29 @@ export default function StudentDashboard() {
 
   const handleEnterExam = (examId) => {
     navigate(`/student/exams/${examId}`);
+  };
+
+  const handleDownloadResult = async (examId, examTitle) => {
+    setDownloadingExamId(examId);
+    try {
+      const response = await api.get(`/student/exams/${examId}/result/pdf`, {
+        responseType: "blob",
+      });
+      const blob = new Blob([response.data], { type: "application/pdf" });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(examTitle || "exam").replace(/[^a-z0-9]+/gi, "_")}_result.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      const msg = await extractBlobErrorMessage(err, "Couldn't download your result PDF. Try again.");
+      setBanner({ type: "error", text: msg });
+    } finally {
+      setDownloadingExamId(null);
+    }
   };
 
   const activeTabMeta = TABS.find((t) => t.key === tab);
@@ -370,7 +414,13 @@ export default function StudentDashboard() {
               </div>
             )
           ) : (
-            <ExamsList exams={exams} onEnter={handleEnterExam} />
+            <ExamsList
+              exams={exams}
+              onEnter={handleEnterExam}
+              onDownload={handleDownloadResult}
+              downloadingExamId={downloadingExamId}
+              onRefresh={refresh}
+            />
           )}
         </div>
       </main>
@@ -485,8 +535,35 @@ function formatCountdown(ms) {
   return `${s}s`;
 }
 
-function ExamsList({ exams, onEnter }) {
+function ExamsList({ exams, onEnter, onDownload, downloadingExamId, onRefresh }) {
   const now = useNow(1000);
+
+  // Remembers, per exam, which status we've already fired a refresh for —
+  // so a transition (scheduled -> ongoing, or ongoing -> completed) only
+  // triggers one refetch, not one every tick while waiting for the
+  // network round trip to land.
+  const triggeredForStatusRef = useRef({});
+
+  useEffect(() => {
+    let needsRefresh = false;
+
+    for (const exam of exams) {
+      const start = new Date(`${exam.exam_date}T${exam.start_time}`).getTime();
+      const end = new Date(`${exam.exam_date}T${exam.end_time}`).getTime();
+      const alreadyTriggered = triggeredForStatusRef.current[exam.exam_id] === exam.status;
+      if (alreadyTriggered) continue;
+
+      const startingNow = exam.status === "scheduled" && now >= start;
+      const endingNow = exam.status === "ongoing" && now >= end;
+
+      if (startingNow || endingNow) {
+        triggeredForStatusRef.current[exam.exam_id] = exam.status;
+        needsRefresh = true;
+      }
+    }
+
+    if (needsRefresh) onRefresh();
+  }, [now, exams, onRefresh]);
 
   if (exams.length === 0) {
     return (
@@ -506,16 +583,24 @@ function ExamsList({ exams, onEnter }) {
   return (
     <div className="class-grid">
       {sorted.map((exam) => (
-        <ExamCard key={exam.exam_id} exam={exam} now={now} onEnter={onEnter} />
+        <ExamCard
+          key={exam.exam_id}
+          exam={exam}
+          now={now}
+          onEnter={onEnter}
+          onDownload={onDownload}
+          downloadingExamId={downloadingExamId}
+        />
       ))}
     </div>
   );
 }
 
-function ExamCard({ exam, now, onEnter }) {
+function ExamCard({ exam, now, onEnter, onDownload, downloadingExamId }) {
   const start = new Date(`${exam.exam_date}T${exam.start_time}`).getTime();
   const end = new Date(`${exam.exam_date}T${exam.end_time}`).getTime();
   const hasSubmission = !!exam.submission_id;
+  const isDownloading = downloadingExamId === exam.exam_id;
 
   let badge, timerLine, action;
 
@@ -541,10 +626,24 @@ function ExamCard({ exam, now, onEnter }) {
     badge = <span className="ep-badge" style={{ background: "var(--surface-2)", color: "var(--ink-faint)" }}>Completed</span>;
     if (hasSubmission) {
       timerLine = `Score: ${exam.score} / ${exam.total_questions}`;
+      action = (
+        <button
+          className="ep-cta sm ghost"
+          onClick={() => onDownload(exam.exam_id, exam.title)}
+          disabled={isDownloading}
+        >
+          {isDownloading ? (
+            <Loader2 size={13} className="ep-spin-icon" />
+          ) : (
+            <Download size={13} />
+          )}
+          {isDownloading ? " Preparing…" : " Result PDF"}
+        </button>
+      );
     } else {
       timerLine = "You didn't take this exam";
+      action = null;
     }
-    action = null;
   }
 
   return (

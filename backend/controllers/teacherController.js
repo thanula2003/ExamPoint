@@ -1,6 +1,7 @@
 //teacherController.js
 const pool = require("../config/db");
 const { computeExamStatus, withComputedStatus } = require("../utils/examStatus");
+const { generateResultsPDF } = require('../utils/pdfGenerator');
 
 const VALID_OPTIONS = ["A", "B", "C", "D"];
 
@@ -283,5 +284,53 @@ exports.savePapers = async (req, res) => {
     res.status(500).json({ message: "Couldn't save the paper." });
   } finally {
     if (connection) connection.release();
+  }
+};
+
+exports.downloadExamResultsPDF = async (req, res) => {
+  const { examId } = req.params;
+  try {
+    const [examRows] = await pool.query(
+      `SELECT e.exam_id, e.title, e.exam_date, e.start_time, e.end_time,
+              c.class_id, c.subject, c.grade, c.class_name, c.teacher_id
+       FROM exams e
+       JOIN classes c ON e.class_id = c.class_id
+       WHERE e.exam_id = ?`,
+      [examId]
+    );
+
+    if (examRows.length === 0) {
+      return res.status(404).json({ message: 'Exam not found' });
+    }
+
+    const exam = examRows[0];
+
+    // Ownership check — only the owning teacher can download
+    if (req.user?.id && exam.teacher_id !== req.user.id) {
+      return res.status(403).json({ message: 'Not authorized for this exam' });
+    }
+
+    const [results] = await pool.query(
+      `SELECT s.submission_id, s.score, s.total_questions,
+              st.name, st.email, st.registration_number
+       FROM submissions s
+       JOIN students st ON s.student_id = st.student_id
+       WHERE s.exam_id = ? AND s.status IN ('submitted', 'auto_submitted')
+       ORDER BY s.score DESC`,
+      [examId]
+    );
+
+    generateResultsPDF(res, {
+      exam,
+      subject: exam.subject,
+      grade: exam.grade,
+      className: exam.class_name,
+      results,
+    });
+  } catch (err) {
+    console.error('PDF generation error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ message: 'Failed to generate results PDF' });
+    }
   }
 };

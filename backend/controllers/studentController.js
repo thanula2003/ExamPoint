@@ -1,6 +1,7 @@
-//studentController.js
+// studentController.js
 const pool = require("../config/db");
 const { generateCheckoutHash, formatAmount } = require("../utils/payhere");
+const { generateStudentResultPDF } = require("../utils/pdfGenerator");
 
 /**
  * PAYMENT NOTE:
@@ -212,5 +213,75 @@ exports.confirmPayment = async (req, res) => {
   } catch (err) {
     console.error("confirmPayment error:", err);
     res.status(500).json({ message: "Couldn't confirm payment." });
+  }
+};
+
+/**
+ * Streams a per-question result PDF for the logged-in student's own
+ * submission: score, pass/fail, and each question with the student's
+ * answer vs. the correct answer highlighted.
+ */
+exports.downloadMyResultPDF = async (req, res) => {
+  const { examId } = req.params;
+  try {
+    const [submissionRows] = await pool.query(
+      `SELECT * FROM submissions WHERE exam_id = ? AND student_id = ?`,
+      [examId, req.user.id]
+    );
+
+    if (submissionRows.length === 0) {
+      return res.status(404).json({ message: "No submission found for this exam." });
+    }
+    const submission = submissionRows[0];
+
+    if (submission.status === "in_progress") {
+      return res.status(400).json({ message: "You have not submitted this exam yet." });
+    }
+
+    const [examRows] = await pool.query(
+      `SELECT e.exam_id, e.title, e.exam_date, e.start_time, e.end_time,
+              c.subject, c.grade, c.class_name
+       FROM exams e
+       JOIN classes c ON e.class_id = c.class_id
+       WHERE e.exam_id = ?`,
+      [examId]
+    );
+    if (examRows.length === 0) {
+      return res.status(404).json({ message: "Exam not found." });
+    }
+    const exam = examRows[0];
+
+    const [studentRows] = await pool.query(
+      `SELECT name, email, registration_number FROM students WHERE student_id = ?`,
+      [req.user.id]
+    );
+    const student = studentRows[0];
+
+    const [questions] = await pool.query(
+      `SELECT p.question_id, p.question_text, p.option_a, p.option_b, p.option_c, p.option_d,
+              p.correct_option, p.question_order,
+              sa.selected_option, sa.is_correct
+       FROM papers p
+       LEFT JOIN submission_answers sa
+         ON sa.question_id = p.question_id AND sa.submission_id = ?
+       WHERE p.exam_id = ?
+       ORDER BY p.question_order ASC, p.question_id ASC`,
+      [submission.submission_id, examId]
+    );
+
+    generateStudentResultPDF(res, {
+      exam,
+      subject: exam.subject,
+      grade: exam.grade,
+      className: exam.class_name,
+      student,
+      submission,
+      questions,
+    });
+  } catch (err) {
+    console.error("Student PDF generation error:", err);
+    if (!res.headersSent) {
+      res.status(500).json({ message: "Failed to generate your result PDF." });
+    }
   }
 };

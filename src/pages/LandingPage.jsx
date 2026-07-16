@@ -288,7 +288,7 @@ export default function LandingPage() {
           <div className="ep-navlinks">
             <a href="#roles">Modules</a>
             <a href="#how">How it works</a>
-            <a href="#cta">Pricing</a>
+           
           </div>
           <div className="ep-nav-right">
             <button
@@ -383,18 +383,7 @@ export default function LandingPage() {
         </div>
 
         <div className="ep-roles-grid">
-          <div className="ep-role-card admin">
-            <div className="ep-role-icon"><ShieldCheck size={22} /></div>
-            <div>
-              <div className="ep-role-tag">Admin</div>
-              <div className="ep-role-title">Keeps the gate</div>
-            </div>
-            <ul className="ep-role-list">
-              <li><CheckCircle2 size={14} /> Reviews pending teacher &amp; student sign-ups</li>
-              <li><CheckCircle2 size={14} /> Approves or rejects accounts before login is allowed</li>
-              <li><CheckCircle2 size={14} /> Removes any user from the system</li>
-            </ul>
-          </div>
+          
 
           <div className="ep-role-card teacher">
             <div className="ep-role-icon"><GraduationCap size={22} /></div>

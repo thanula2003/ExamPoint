@@ -61,6 +61,29 @@ export default function ResultsPage() {
     ? (results.reduce((sum, r) => sum + (r.score / (r.total_questions || 1)) * 100, 0) / results.length).toFixed(1)
     : null;
 
+    const [downloading, setDownloading] = useState(false);
+
+const handleDownloadPDF = async () => {
+  setDownloading(true);
+  try {
+    const response = await api.get(`/teacher/exams/${examId}/results/pdf`, {
+      responseType: "blob",
+    });
+    const blob = new Blob([response.data], { type: "application/pdf" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(exam?.title || "exam").replace(/[^a-z0-9]+/gi, "_")}_results.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (err) {
+    setLoadError("Failed to download the PDF. Please try again.");
+  } finally {
+    setDownloading(false);
+  }
+};
   return (
     <div className={`ep-root ${isDark ? "dark" : "light"} results-root`}>
       <style>{`
@@ -219,13 +242,14 @@ export default function ResultsPage() {
               )}
             </div>
 
-            {results.length > 0 && (
-              <div style={{ marginTop: 16, textAlign: "right" }}>
-                <button className="ep-cta ghost sm" disabled title="PDF export isn't built yet">
-                  <Download size={13} /> Download as PDF
-                </button>
-              </div>
-            )}
+                      {results.length > 0 && (
+            <div style={{ marginTop: 16, textAlign: "right" }}>
+              <button className="ep-cta ghost sm" onClick={handleDownloadPDF} disabled={downloading}>
+                <Download size={13} className={downloading ? "ep-spin-icon" : ""} />
+                {downloading ? " Generating…" : " Download as PDF"}
+              </button>
+            </div>
+          )}
           </>
         )}
       </div>

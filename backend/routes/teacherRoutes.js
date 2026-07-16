@@ -20,5 +20,6 @@ router.delete("/exams/:examId", ctrl.deleteExam);
 router.get("/exams/:examId/papers", ctrl.getPapers);
 router.put("/exams/:examId/papers", ctrl.savePapers);
 router.get("/exams/:examId/results", ctrl.getExamResults);
+router.get("/exams/:examId/results/pdf", ctrl.downloadExamResultsPDF);
 
 module.exports = router;
