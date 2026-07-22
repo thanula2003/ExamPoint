@@ -22,4 +22,8 @@ router.put("/exams/:examId/papers", ctrl.savePapers);
 router.get("/exams/:examId/results", ctrl.getExamResults);
 router.get("/exams/:examId/results/pdf", ctrl.downloadExamResultsPDF);
 
+router.get("/classes/:classId", ctrl.getClassById);
+router.patch("/classes/:classId", ctrl.updateClass);
+router.delete("/classes/:classId", ctrl.deleteClass);
+
 module.exports = router;

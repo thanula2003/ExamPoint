@@ -14,6 +14,9 @@ import {
   Users,
   Coins,
   ClipboardList,
+  Pencil,
+  Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import api from "../api/axios";
 import { useTheme } from "../context/ThemeContext";
@@ -44,6 +47,9 @@ export default function TeacherDashboard() {
   const [loadError, setLoadError] = useState("");
   const [banner, setBanner] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [editingClass, setEditingClass] = useState(null);
+  const [deletingClass, setDeletingClass] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const teacherUser = useMemo(() => {
     try { return JSON.parse(localStorage.getItem("ep_user") || "{}"); } catch { return {}; }
@@ -75,6 +81,27 @@ export default function TeacherDashboard() {
     setClasses((list) => [{ ...newClass, enrolled_count: 0 }, ...list]);
     setShowCreate(false);
     setBanner({ type: "success", text: `"${newClass.class_name || newClass.subject}" was created.` });
+  };
+
+  const handleUpdated = (updated) => {
+    setClasses((list) => list.map((c) => (c.class_id === updated.class_id ? { ...c, ...updated } : c)));
+    setEditingClass(null);
+    setBanner({ type: "success", text: `"${updated.class_name || updated.subject}" was updated.` });
+  };
+
+  const handleDelete = async () => {
+    if (!deletingClass) return;
+    setDeleting(true);
+    try {
+      await api.delete(`/teacher/classes/${deletingClass.class_id}`);
+      setClasses((list) => list.filter((c) => c.class_id !== deletingClass.class_id));
+      setBanner({ type: "success", text: `"${deletingClass.class_name || deletingClass.subject}" was deleted.` });
+      setDeletingClass(null);
+    } catch (err) {
+      setBanner({ type: "error", text: err.response?.data?.message || "Couldn't delete the class." });
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const handleLogout = () => {
@@ -265,6 +292,7 @@ export default function TeacherDashboard() {
           display: flex; flex-direction: column; gap: 12px; text-align: left; width: 100%;
           box-shadow: 0 1px 2px rgba(20,10,60,0.04), 0 8px 20px -14px rgba(20,10,60,0.10);
           transition: border-color 0.15s ease, transform 0.15s ease;
+          position: relative;
         }
         .class-card:hover { border-color: var(--navy); transform: translateY(-2px); }
         .class-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
@@ -278,6 +306,25 @@ export default function TeacherDashboard() {
         .class-fee { font-family: var(--mono); font-size: 13px; font-weight: 600; color: var(--ink); display: flex; align-items: center; }
         .class-arrow { color: var(--ink-faint); }
         .class-card:hover .class-arrow { color: var(--navy); }
+
+        .class-card-actions {
+          position: absolute; top: 14px; right: 14px; display: flex; gap: 4px;
+          opacity: 0; transition: opacity 0.12s ease; z-index: 2;
+        }
+        .class-card:hover .class-card-actions { opacity: 1; }
+        .class-icon-btn {
+          width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--border);
+          background: var(--surface); color: var(--ink-soft); display: flex; align-items: center;
+          justify-content: center; flex-shrink: 0;
+        }
+        .class-icon-btn:hover { color: var(--navy); border-color: var(--navy); }
+        .class-icon-btn.danger:hover { color: var(--rose); border-color: var(--rose); background: var(--rose-soft); }
+
+        .confirm-box { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px; padding: 6px 0 4px; }
+        .confirm-icon { width: 46px; height: 46px; border-radius: 50%; background: var(--rose-soft); color: var(--rose); display: flex; align-items: center; justify-content: center; }
+        .confirm-text { font-size: 13.8px; color: var(--ink-soft); line-height: 1.5; }
+        .confirm-actions { display: flex; gap: 10px; width: 100%; margin-top: 8px; }
+        .confirm-actions .ep-cta { flex: 1; }
 
         .modal-backdrop {
           position: fixed; inset: 0; background: rgba(20, 16, 31, 0.5); display: flex;
@@ -355,9 +402,6 @@ export default function TeacherDashboard() {
             <div className="t-subtitle">{classes.length} class{classes.length === 1 ? "" : "es"} created</div>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            {/* <button className="ep-cta ghost sm" onClick={refresh} disabled={refreshing}>
-              <RefreshCw size={14} className={refreshing ? "ep-spin-icon" : ""} /> Refresh
-            </button> */}
             <button className="ep-cta sm" onClick={() => setShowCreate(true)}>
               <Plus size={14} /> Create class
             </button>
@@ -385,7 +429,13 @@ export default function TeacherDashboard() {
               onCreate={() => setShowCreate(true)}
             />
           ) : (
-            <ClassesGrid classes={classes} onOpen={openClass} onCreate={() => setShowCreate(true)} />
+            <ClassesGrid
+              classes={classes}
+              onOpen={openClass}
+              onCreate={() => setShowCreate(true)}
+              onEdit={setEditingClass}
+              onDelete={setDeletingClass}
+            />
           )}
         </div>
       </main>
@@ -398,6 +448,23 @@ export default function TeacherDashboard() {
         <CreateClassModal
           onClose={() => setShowCreate(false)}
           onCreated={handleCreated}
+        />
+      )}
+
+      {editingClass && (
+        <EditClassModal
+          cls={editingClass}
+          onClose={() => setEditingClass(null)}
+          onUpdated={handleUpdated}
+        />
+      )}
+
+      {deletingClass && (
+        <DeleteClassModal
+          cls={deletingClass}
+          deleting={deleting}
+          onClose={() => setDeletingClass(null)}
+          onConfirm={handleDelete}
         />
       )}
     </div>
@@ -471,7 +538,7 @@ function Overview({ classCount, totalStudents, classes, onCreate }) {
   );
 }
 
-function ClassesGrid({ classes, onOpen, onCreate }) {
+function ClassesGrid({ classes, onOpen, onCreate, onEdit, onDelete }) {
   return (
     <div>
       <div className="section-title">
@@ -489,26 +556,51 @@ function ClassesGrid({ classes, onOpen, onCreate }) {
       ) : (
         <div className="class-grid">
           {classes.map((c) => (
-            <button className="class-card" key={c.class_id} onClick={() => onOpen(c)}>
-              <div className="class-card-top">
-                <div className="class-subject-chip"><BookOpen size={16} /></div>
-                <ChevronRight size={16} className="class-arrow" />
+            <div className="class-card" key={c.class_id}>
+              <div className="class-card-actions">
+                <button
+                  className="class-icon-btn"
+                  onClick={(e) => { e.stopPropagation(); onEdit(c); }}
+                  aria-label="Edit class"
+                >
+                  <Pencil size={13} />
+                </button>
+                <button
+                  className="class-icon-btn danger"
+                  onClick={(e) => { e.stopPropagation(); onDelete(c); }}
+                  aria-label="Delete class"
+                >
+                  <Trash2 size={13} />
+                </button>
               </div>
-              <div>
-                <div className="class-name">{c.class_name || c.subject}</div>
-                <div className="class-grade">{c.subject} · {c.grade}</div>
-              </div>
-              <div className="class-footer">
-                <span className="class-fee">
-                  <Coins size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
-                  {formatLKR(c.fee)}
-                </span>
-                <span className="class-fee" style={{ color: "var(--green)" }}>
-                  <Users size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
-                  {c.enrolled_count ?? 0}
-                </span>
-              </div>
-            </button>
+
+              <button
+                onClick={() => onOpen(c)}
+                style={{
+                  display: "flex", flexDirection: "column", gap: 12,
+                  background: "none", border: "none", padding: 0, textAlign: "left", width: "100%",
+                }}
+              >
+                <div className="class-card-top">
+                  <div className="class-subject-chip"><BookOpen size={16} /></div>
+                  <ChevronRight size={16} className="class-arrow" style={{ marginRight: 26 }} />
+                </div>
+                <div>
+                  <div className="class-name">{c.class_name || c.subject}</div>
+                  <div className="class-grade">{c.subject} · {c.grade}</div>
+                </div>
+                <div className="class-footer">
+                  <span className="class-fee">
+                    <Coins size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                    {formatLKR(c.fee)}
+                  </span>
+                  <span className="class-fee" style={{ color: "var(--green)" }}>
+                    <Users size={12} style={{ verticalAlign: -1, marginRight: 4 }} />
+                    {c.enrolled_count ?? 0}
+                  </span>
+                </div>
+              </button>
+            </div>
           ))}
         </div>
       )}
@@ -615,6 +707,142 @@ function CreateClassModal({ onClose, onCreated }) {
             {saving ? "Creating…" : "Create class"}
           </button>
         </form>
+      </div>
+    </div>
+  );
+}
+
+function EditClassModal({ cls, onClose, onUpdated }) {
+  const [subject, setSubject] = useState(cls.subject || "");
+  const [grade, setGrade] = useState(cls.grade || "");
+  const [className, setClassName] = useState(cls.class_name || "");
+  const [fee, setFee] = useState(cls.fee ?? "");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    if (!subject.trim() || !grade.trim()) {
+      setError("Subject and grade are required.");
+      return;
+    }
+    if (fee !== "" && (Number.isNaN(Number(fee)) || Number(fee) < 0)) {
+      setError("Fee must be a valid, non-negative number.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const { data } = await api.patch(`/teacher/classes/${cls.class_id}`, {
+        subject: subject.trim(),
+        grade: grade.trim(),
+        class_name: className.trim() || undefined,
+        fee: fee === "" ? 0 : Number(fee),
+      });
+      onUpdated(data);
+    } catch (err) {
+      setError(err.response?.data?.message || "Couldn't update the class. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3>Edit class</h3>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+
+        {error && <div className="ep-error-text" style={{ marginBottom: 14 }}>{error}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div className="field-row">
+            <div className="ep-field">
+              <label className="ep-label" htmlFor="ec-subject">Subject *</label>
+              <input
+                id="ec-subject"
+                className="ep-input"
+                placeholder="e.g. Physics"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+              />
+            </div>
+            <div className="ep-field">
+              <label className="ep-label" htmlFor="ec-grade">Grade *</label>
+              <input
+                id="ec-grade"
+                className="ep-input"
+                placeholder="e.g. Grade 12"
+                value={grade}
+                onChange={(e) => setGrade(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="ep-field">
+            <label className="ep-label" htmlFor="ec-name">Class name (optional)</label>
+            <input
+              id="ec-name"
+              className="ep-input"
+              placeholder="e.g. Physics Mid-Term Batch"
+              value={className}
+              onChange={(e) => setClassName(e.target.value)}
+            />
+          </div>
+
+          <div className="ep-field">
+            <label className="ep-label" htmlFor="ec-fee">Fee in LKR (optional, leave blank for free)</label>
+            <input
+              id="ec-fee"
+              className="ep-input"
+              type="number"
+              min="0"
+              placeholder="0"
+              value={fee}
+              onChange={(e) => setFee(e.target.value)}
+            />
+          </div>
+
+          <button type="submit" className="ep-cta" style={{ width: "100%", marginTop: 4 }} disabled={saving}>
+            {saving ? "Saving…" : "Save changes"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function DeleteClassModal({ cls, deleting, onClose, onConfirm }) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 360 }}>
+        <div className="modal-head">
+          <h3>Delete class</h3>
+          <button className="modal-close" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+
+        <div className="confirm-box">
+          <div className="confirm-icon"><AlertTriangle size={20} /></div>
+          <div className="confirm-text">
+            Delete <b>{cls.class_name || cls.subject}</b>? This permanently removes the class, its exams,
+            question papers, and student enrollments. This cannot be undone.
+          </div>
+          <div className="confirm-actions">
+            <button className="ep-cta ghost" onClick={onClose} disabled={deleting}>Cancel</button>
+            <button
+              className="ep-cta"
+              style={{ background: "var(--rose)", borderColor: "var(--rose)" }}
+              onClick={onConfirm}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

@@ -27,7 +27,7 @@ import { useTheme } from "../context/ThemeContext";
 export default function LandingPage() {
   const { isDark, toggleTheme } = useTheme();
 
-  // ---- signature element: live exam countdown ----
+  // ---- signature element: live exam countdown (kept for future use) ----
   const targetRef = useRef(new Date(Date.now() + (2 * 3600 + 14 * 60 + 33) * 1000));
   const [remaining, setRemaining] = useState(() => targetRef.current - Date.now());
 
@@ -135,14 +135,19 @@ export default function LandingPage() {
         .ep-cta.ghost:hover { border-color: var(--navy); background: var(--surface-2); }
         @media (max-width: 860px) { .ep-navlinks { display: none; } }
 
-        /* ---------- HERO ---------- */
+        /* ---------- HERO (centered, single column) ---------- */
         .ep-hero {
           padding: 88px 0 96px;
-          display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; align-items: center;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          text-align: center;
+          max-width: 760px;
+          margin: 0 auto;
         }
         .ep-eyebrow {
           font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
-          color: var(--gold); display: flex; align-items: center; gap: 8px; margin-bottom: 20px;
+          color: var(--gold); display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 20px;
         }
         .ep-eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
         @media (prefers-reduced-motion: no-preference) {
@@ -154,73 +159,44 @@ export default function LandingPage() {
           font-weight: 600; letter-spacing: -0.015em; margin: 0 0 22px;
         }
         .ep-h1 em { font-style: normal; color: var(--gold); }
-        .ep-sub { font-size: 17px; line-height: 1.65; color: var(--ink-soft); max-width: 480px; margin-bottom: 32px; }
-        .ep-hero-actions { display: flex; gap: 14px; margin-bottom: 34px; flex-wrap: wrap; }
+        .ep-sub {
+          font-size: 17px; line-height: 1.65; color: var(--ink-soft);
+          max-width: 520px; margin: 0 auto 32px;
+        }
+        .ep-hero-actions { display: flex; gap: 14px; margin-bottom: 34px; flex-wrap: wrap; justify-content: center; }
         .ep-cta.lg { padding: 13px 24px; font-size: 15.5px; border-radius: 9px; }
-        .ep-trustrow { display: flex; gap: 26px; color: var(--ink-soft); font-size: 13.5px; flex-wrap: wrap; }
+        .ep-trustrow { display: flex; gap: 26px; color: var(--ink-soft); font-size: 13.5px; flex-wrap: wrap; justify-content: center; }
         .ep-trustrow span { display: flex; align-items: center; gap: 7px; }
         .ep-trustrow svg { color: var(--green); }
 
-        /* ---------- HERO MOCKUP (signature element) ---------- */
-        .ep-mock-wrap { position: relative; }
-        .ep-mock {
-          background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
-          padding: 26px; box-shadow: 0 20px 60px -20px rgba(16, 24, 38, 0.25);
-          position: relative;
-        }
-        .dark .ep-mock { box-shadow: 0 20px 60px -20px rgba(0,0,0,0.6); }
-        .ep-mock-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 22px; }
-        .ep-mock-label { font-family: var(--mono); font-size: 11px; color: var(--ink-soft); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
-        .ep-mock-title { font-family: var(--serif); font-size: 20px; font-weight: 600; }
-        .ep-mock-status {
-          font-family: var(--mono); font-size: 11px; padding: 4px 9px; border-radius: 999px;
-          background: var(--green-soft); color: var(--green); display: flex; align-items: center; gap: 5px; white-space: nowrap;
-        }
-        .ep-countdown {
-          background: var(--navy); border-radius: 12px; padding: 20px 18px;
-          display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;
-        }
-        .ep-countdown-label { color: #E4DDF9; font-size: 12px; font-family: var(--mono); }
-        .ep-countdown-time {
-          font-family: var(--mono); font-size: 26px; font-weight: 600; color: #fff; letter-spacing: 0.02em;
-        }
-        .ep-countdown-time .sep { color: var(--gold); margin: 0 2px; }
-        .ep-mock-rows { display: flex; flex-direction: column; gap: 10px; }
-        .ep-mock-row {
-          display: flex; align-items: center; justify-content: space-between;
-          padding: 11px 13px; border-radius: 9px; background: var(--surface-2); font-size: 13.5px;
-        }
-        .ep-mock-row-left { display: flex; align-items: center; gap: 10px; color: var(--ink-soft); }
-        .ep-mock-row-left svg { width: 15px; height: 15px; }
-        .ep-mock-row b { color: var(--ink); font-weight: 600; }
-        .ep-seal {
-          position: absolute; top: -16px; right: -16px;
-          width: 72px; height: 72px; border-radius: 50%;
-          background: var(--surface); color: var(--gold);
-          display: flex; flex-direction: column; align-items: center; justify-content: center;
-          font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em;
-          border: 1px solid var(--border);
-          box-shadow: 0 12px 28px -10px rgba(108, 79, 224, 0.35);
-        }
-        .ep-seal svg { margin-bottom: 2px; }
         @media (max-width: 860px) {
-          .ep-hero { grid-template-columns: 1fr; padding: 56px 0 64px; }
-          .ep-sub { max-width: 100%; }
+          .ep-hero { padding: 56px 0 64px; }
         }
 
-        /* ---------- ROLES ---------- */
+        /* ---------- SECTIONS (centered heads) ---------- */
         .ep-section { padding: 84px 0; }
-        .ep-section-head { max-width: 620px; margin-bottom: 48px; }
+        .ep-section-head {
+          max-width: 620px; margin: 0 auto 48px; text-align: center;
+        }
         .ep-kicker {
           font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase;
           color: var(--gold); margin-bottom: 12px;
         }
         .ep-h2 { font-family: var(--serif); font-size: clamp(28px, 3vw, 36px); font-weight: 600; letter-spacing: -0.01em; margin: 0 0 12px; }
         .ep-p { color: var(--ink-soft); font-size: 15.5px; line-height: 1.6; }
-        .ep-roles-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+
+        /* ---------- ROLES (2 cards, centered) ---------- */
+        .ep-roles-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(260px, 340px));
+          gap: 20px;
+          justify-content: center;
+          max-width: 760px;
+          margin: 0 auto;
+        }
         .ep-role-card {
           background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 28px;
-          display: flex; flex-direction: column; gap: 16px;
+          display: flex; flex-direction: column; gap: 16px; text-align: left;
           transition: border-color 0.2s ease, transform 0.2s ease;
         }
         .ep-role-card:hover { border-color: var(--gold); transform: translateY(-3px); }
@@ -236,7 +212,9 @@ export default function LandingPage() {
         .ep-role-list { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 8px; }
         .ep-role-list li { font-size: 13.8px; color: var(--ink-soft); display: flex; gap: 8px; line-height: 1.4; }
         .ep-role-list li svg { flex-shrink: 0; margin-top: 2px; color: var(--green); width: 14px; height: 14px; }
-        @media (max-width: 860px) { .ep-roles-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 860px) {
+          .ep-roles-grid { grid-template-columns: 1fr; max-width: 420px; }
+        }
 
         /* ---------- HOW IT WORKS ---------- */
         .ep-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; position: relative; }
@@ -288,7 +266,6 @@ export default function LandingPage() {
           <div className="ep-navlinks">
             <a href="#roles">Modules</a>
             <a href="#how">How it works</a>
-           
           </div>
           <div className="ep-nav-right">
             <button
@@ -306,70 +283,28 @@ export default function LandingPage() {
 
       {/* HERO */}
       <header className="ep-container ep-hero">
-        <div>
-          <div className="ep-eyebrow">
-            <span className="ep-eyebrow-dot" />
-            Now scheduling Term 3 exams
-          </div>
-          <h1 className="ep-h1">
-            Run exams that feel<br /><em>fair</em>, fast and final.
-          </h1>
-          <p className="ep-sub">
-            ExamPoint gives admins, teachers and students one place to verify accounts,
-            build timed MCQ exams, and release results the moment the clock hits zero.
-          </p>
-          <div className="ep-hero-actions">
-            <Link to="/login" className="ep-cta lg">
-              Create your account <ArrowRight size={16} />
-            </Link>
-            <a href="#roles" className="ep-cta lg ghost">See how it works</a>
-          </div>
-          <div className="ep-trustrow">
-            <span><CheckCircle2 size={15} /> Admin-verified teachers &amp; students</span>
-            <span><CheckCircle2 size={15} /> Auto-submit at end time</span>
-            <span><CheckCircle2 size={15} /> Results emailed instantly</span>
-          </div>
+        <div className="ep-eyebrow">
+          <span className="ep-eyebrow-dot" />
+          Now scheduling Term 3 exams
         </div>
-
-        {/* <div className="ep-mock-wrap">
-          <div className="ep-mock">
-            <div className="ep-seal">
-              <ShieldCheck size={20} />
-              VERIFIED
-            </div>
-            <div className="ep-mock-top">
-              <div>
-                <div className="ep-mock-label">Physics · Grade 12</div>
-                <div className="ep-mock-title">Mid-Term Assessment</div>
-              </div>
-              <div className="ep-mock-status">
-                <span className="ep-eyebrow-dot" style={{ marginRight: 2 }} /> Scheduled
-              </div>
-            </div>
-
-            <div className="ep-countdown">
-              <span className="ep-countdown-label">Starts in</span>
-              <span className="ep-countdown-time">
-                {hh}<span className="sep">:</span>{mm}<span className="sep">:</span>{ss}
-              </span>
-            </div>
-
-            <div className="ep-mock-rows">
-              <div className="ep-mock-row">
-                <span className="ep-mock-row-left"><Users size={15} /> Enrolled students</span>
-                <b>42</b>
-              </div>
-              <div className="ep-mock-row">
-                <span className="ep-mock-row-left"><ClipboardList size={15} /> Questions</span>
-                <b>30 MCQ</b>
-              </div>
-              <div className="ep-mock-row">
-                <span className="ep-mock-row-left"><Clock size={15} /> Duration</span>
-                <b>60 min</b>
-              </div>
-            </div>
-          </div> */}
-        {/* </div> */}
+        <h1 className="ep-h1">
+          Run exams that feel<br /><em>fair</em>, fast and final.
+        </h1>
+        <p className="ep-sub">
+          ExamPoint gives admins, teachers and students one place to verify accounts,
+          build timed MCQ exams, and release results the moment the clock hits zero.
+        </p>
+        <div className="ep-hero-actions">
+          <Link to="/login" className="ep-cta lg">
+            Create your account <ArrowRight size={16} />
+          </Link>
+          <a href="#roles" className="ep-cta lg ghost">See how it works</a>
+        </div>
+        <div className="ep-trustrow">
+          <span><CheckCircle2 size={15} /> Admin-verified teachers &amp; students</span>
+          <span><CheckCircle2 size={15} /> Auto-submit at end time</span>
+          <span><CheckCircle2 size={15} /> Results emailed instantly</span>
+        </div>
       </header>
 
       {/* ROLES / MODULES */}
@@ -383,8 +318,6 @@ export default function LandingPage() {
         </div>
 
         <div className="ep-roles-grid">
-          
-
           <div className="ep-role-card teacher">
             <div className="ep-role-icon"><GraduationCap size={22} /></div>
             <div>

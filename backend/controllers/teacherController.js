@@ -98,6 +98,48 @@ exports.getClassById = async (req, res) => {
   }
 };
 
+exports.updateClass = async (req, res) => {
+  const { subject, grade, class_name, fee } = req.body;
+
+  if (!subject?.trim() || !grade?.trim()) {
+    return res.status(400).json({ message: "Subject and grade are required." });
+  }
+
+  const feeValue = fee === undefined || fee === null || fee === "" ? 0 : Number(fee);
+  if (Number.isNaN(feeValue) || feeValue < 0) {
+    return res.status(400).json({ message: "Fee must be a valid, non-negative number." });
+  }
+
+  try {
+    const cls = await findOwnedClass(req.params.classId, req.user.id);
+    if (!cls) return res.status(404).json({ message: "Class not found." });
+
+    await pool.query(
+      "UPDATE classes SET subject = ?, grade = ?, class_name = ?, fee = ? WHERE class_id = ?",
+      [subject.trim(), grade.trim(), class_name?.trim() || null, feeValue, req.params.classId]
+    );
+
+    const [rows] = await pool.query("SELECT * FROM classes WHERE class_id = ?", [req.params.classId]);
+    res.json(rows[0]);
+  } catch (err) {
+    console.error("updateClass error:", err);
+    res.status(500).json({ message: "Couldn't update the class." });
+  }
+};
+
+exports.deleteClass = async (req, res) => {
+  try {
+    const cls = await findOwnedClass(req.params.classId, req.user.id);
+    if (!cls) return res.status(404).json({ message: "Class not found." });
+
+    await pool.query("DELETE FROM classes WHERE class_id = ?", [req.params.classId]);
+    res.json({ message: "Class deleted." });
+  } catch (err) {
+    console.error("deleteClass error:", err);
+    res.status(500).json({ message: "Couldn't delete the class." });
+  }
+};
+
 /* ---------------------------- Exams ---------------------------- */
 
 exports.getExamsForClass = async (req, res) => {

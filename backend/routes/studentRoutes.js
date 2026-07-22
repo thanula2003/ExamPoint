@@ -22,4 +22,6 @@ router.get("/exams/:examId/questions", examCtrl.getExamQuestions);
 router.post("/exams/:examId/submit", examCtrl.submitExam);
 router.get("/exams/:examId/result/pdf", ctrl.downloadMyResultPDF);
 
+
+
 module.exports = router;
